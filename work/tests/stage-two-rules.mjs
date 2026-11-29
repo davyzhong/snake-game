@@ -42,4 +42,38 @@ const milestone = rules.claimAllSnakes(tomorrow.profile, 12, 12);
 assert.equal(milestone.gold, 10);
 assert.equal(milestone.energyApples, 7);
 assert.equal(rules.claimAllSnakes(milestone, 12, 12), null);
+const stone = rules.buyMap(first.profile, "stone");
+assert.equal(stone.gold, 0);
+assert.equal(rules.buyMap(stone, "stone"), null);
+assert.equal(rules.buyMap(stone, "moon"), null);
+const stoneClear = rules.completeChallenge(stone, "stone", "sprout", "2026-11-29");
+assert.equal(stoneClear.profile.gold, 4);
+assert.equal(stoneClear.candy, 45);
+const moon = rules.buyMap(stoneClear.profile, "moon");
+assert.equal(moon.maps.moon.owned, true);
+const walls = rules.mapObstacles("stone");
+const excluded = new Set(walls.map(({ x, y }) => `${x},${y}`));
+const starting = [[15, 15]];
+const found = new Set(starting.map(cell => cell.join(",")));
+for (let index = 0; index < starting.length; index++) {
+  const [x, y] = starting[index];
+  for (const cell of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+    const key = cell.join(",");
+    if (cell.some(n => n < 0 || n >= 26) || excluded.has(key) || found.has(key)) continue;
+    found.add(key);
+    starting.push(cell);
+  }
+}
+assert.equal(found.size + walls.length, 26 * 26, "every open cell is connected to the spawn");
+assert.ok(!excluded.has("13,15") && !excluded.has("14,15"));
+assert.equal(rules.upgradeSkill(moon, "magnet", "candy", 199), null);
+const upgrade = rules.upgradeSkill(moon, "magnet", "candy", 225);
+assert.equal(upgrade.candy, 25);
+assert.equal(upgrade.profile.skills.magnet, 2);
+assert.equal(upgrade.profile.skills.shield, 1);
+assert.equal(rules.skills.magnet[2].range, 4);
+assert.equal(rules.skills.shield[3].cooldown, 28000);
+const maxSkill = rules.upgradeSkill({ ...upgrade.profile, gold: 4 }, "magnet", "gold", 25);
+assert.equal(maxSkill.profile.gold, 0);
+assert.equal(rules.upgradeSkill(maxSkill.profile, "magnet", "candy", 9999), null);
 console.log("second stage rule checks passed");
