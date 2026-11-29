@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-第二关首版待审数值见[数值草案](../docs/superpowers/specs/2026-11-29-stage-two-balance-draft.md)。
+第二关首版见[已确认数值基线](../docs/superpowers/specs/2026-11-29-stage-two-balance-draft.md)和[实施计划](../docs/superpowers/plans/2026-11-29-stage-two-implementation.md)。
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
