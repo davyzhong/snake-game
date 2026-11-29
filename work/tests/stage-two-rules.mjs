@@ -76,4 +76,28 @@ assert.equal(rules.skills.shield[3].cooldown, 28000);
 const maxSkill = rules.upgradeSkill({ ...upgrade.profile, gold: 4 }, "magnet", "gold", 25);
 assert.equal(maxSkill.profile.gold, 0);
 assert.equal(rules.upgradeSkill(maxSkill.profile, "magnet", "candy", 9999), null);
+const snakeIds = ["sprout", "apple", "spark", "berry", "coin", "rainbow", "flower", "cloud", "gem", "candy", "ocean", "fire"];
+const allSkins = snakeIds.flatMap(rules.skinsForSnake);
+assert.equal(allSkins.length, 24);
+assert.equal(new Set(allSkins.map(skin => skin.id)).size, 24);
+assert.equal(new Set(allSkins.map(skin => skin.artIndex)).size, 24);
+assert.equal(rules.equipSkin(moon, "fire", "fire:score"), null);
+assert.equal(rules.buySkin(moon, "fire", "fire:score"), null);
+const bought = rules.buySkin({ ...moon, gold: 10 }, "fire", "fire:score");
+assert.equal(bought.gold, 6);
+assert.equal(rules.buySkin(bought, "fire", "fire:score"), null);
+assert.equal(rules.equipSkin(bought, "apple", "fire:score"), null);
+const scoreSkin = rules.equipSkin(bought, "fire", "fire:score");
+assert.equal(rules.equippedSkin(scoreSkin, "fire").bonus.scoreMultiplier, 1.1);
+assert.equal(rules.equippedSkin(scoreSkin, "apple"), null);
+const original = rules.equipSkin(scoreSkin, "fire", "");
+assert.equal(rules.equippedSkin(original, "fire"), null);
+assert.deepEqual(Object.fromEntries(snakeIds.map(id => {
+  const [kind, value] = Object.entries(rules.skinsForSnake(id)[1].bonus)[0];
+  return [kind, value];
+})), {
+  safeTurnCharges: 2, goldenSpawnChance: 0.38, sparkBonus: 5, blueberryExtraMs: 1500,
+  goldenCandy: 20, rainbowScore: 20, flowerCandy: 15, cloudDurationMultiplier: 1.2,
+  gemCandy: 20, candyMultiplier: 1.25, oceanWrapCharges: 2, firePassMax: 2
+});
 console.log("second stage rule checks passed");

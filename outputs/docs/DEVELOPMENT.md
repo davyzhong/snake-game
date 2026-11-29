@@ -14,12 +14,14 @@ open outputs/snake-game.html
 
 ```bash
 sed -n '/<script>/,/<\/script>/p' outputs/snake-game.html | sed '1d;$d' | node --check
+node --check outputs/stage-two.js
 node work/tests/check-snake-options.mjs
 node work/tests/game-rules.mjs
+node work/tests/stage-two-rules.mjs
 node work/tools/audit-runtime-assets.mjs
 ```
 
-前两个测试分别检查静态结构和真实游戏脚本的关键规则。规则测试覆盖玩家/选蛇局内锁定、待领取宝箱、糖果蛇奖励、局内计时、自动暂停和海浪蛇穿墙。
+静态测试检查主程序结构，运行时断言执行真实主程序。第二关规则测试单独检查经济、能量、地图和皮肤配置。规则测试覆盖玩家/选蛇局内锁定、待领取宝箱、糖果蛇奖励、局内计时、自动暂停和海浪蛇穿墙。
 
 ## 手工验收
 

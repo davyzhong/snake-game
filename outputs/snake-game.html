@@ -1973,7 +1973,7 @@
     #stageMenu:not([hidden]), #stageLobby:not([hidden]) { display: grid; gap: 6px; }
     #stageMenu { grid-template-columns: 1fr 1fr; align-items: center; }
     #stageUnlockStatus { grid-column: 1 / -1; }
-    #stageMenu button, #stageLobby button, #stageHud button {
+    #stageMenu button, #stageLobby button, #stageHud button, #stageSkinShop button {
       color: #3b2616; background: #fff1b7; border: 1px solid #a27137;
       border-radius: 7px; padding: 4px 8px; font: inherit; cursor: pointer;
     }
@@ -1983,7 +1983,18 @@
     #stageLobby select { min-width: 0; max-width: 100%; }
     .stage-actions { display: flex; flex-wrap: wrap; gap: 5px; }
     #stageHud { text-align: center; color: #442b14; background: #fff1b7; padding: 5px; }
-    .message-card:has(#stageLobby:not([hidden])) { max-height: 100%; overflow: auto; }
+    .message-card:has(#stageLobby:not([hidden])), .message-card:has(#stageSkinShop[open]:not([hidden])) {
+      max-height: 100%; overflow: auto;
+    }
+    #stageSkinShop summary { cursor: pointer; }
+    .stage-skin-choices { display: grid; gap: 4px; margin-top: 5px; }
+    .stage-skin-choices button { display: flex; align-items: center; gap: 6px; text-align: left; }
+    .stage-skin-choices button:disabled { opacity: 0.65; }
+    .stage-skin-choices button[aria-pressed="true"] { border-color: #398329; background: #e7f4c0; }
+    .stage-skin-swatch {
+      flex: 0 0 29px; height: 29px; background-image: url("assets/stage-skin-decor.png");
+      background-size: 400% 600%; background-repeat: no-repeat;
+    }
     .message-card:has(#stageLobby:not([hidden])) .reward-preview { display: none; }
   </style>
 </head>
@@ -2153,6 +2164,14 @@
                   </div>
                 </details>
               </section>
+              <details id="stageSkinShop" hidden>
+                <summary id="stageSkinSummary">小蛇皮肤</summary>
+                <div class="stage-skin-choices">
+                  <button type="button" data-skin-option="original"><span>原皮</span></button>
+                  <button type="button" data-skin-option="score"><span class="stage-skin-swatch" aria-hidden="true"></span><span></span></button>
+                  <button type="button" data-skin-option="talent"><span class="stage-skin-swatch" aria-hidden="true"></span><span></span></button>
+                </div>
+              </details>
               <strong id="messageTitle">先选一条小蛇</strong>
               <p id="messageText">现在选中：稳稳蛇。按开始后去吃苹果吧！</p>
               <div class="reward-preview" aria-label="本局奖励预览">
@@ -2707,6 +2726,7 @@
       state.stage = 1;
       state.selectedMapId = "orchard";
       state.stageRound = null;
+      state.recovering = false;
       state.obstacles = [];
       state.best = p.best;
       state.coins = Number(p.coins || 0);
@@ -2789,7 +2809,7 @@
     }
 
     function unlockStageTwo() {
-      if (!globalThis.__SNAKE_TEST__ || isRoundLocked()) return false;
+      if (isRoundLocked()) return false;
       const unlocked = StageTwo.unlock(getStageProfile(), CONFIG.snakeTypes,
         getQualifiedSnakeCount(), state.coins, Date.now());
       if (!unlocked || !writeStageProfile(unlocked, state.coins - StageTwo.unlockCost)) return false;
@@ -2800,9 +2820,10 @@
 
     function selectStage(stage) {
       if (isRoundLocked() || (stage !== 1 && stage !== 2)) return false;
-      if (stage === 2 && (!globalThis.__SNAKE_TEST__ || !getStageProfile().unlocked)) return false;
+      if (stage === 2 && !getStageProfile().unlocked) return false;
       state.stage = stage;
       state.stageRound = null;
+      state.recovering = false;
       state.obstacles = [];
       state.apples = [];
       state.boardPowerups = [];
@@ -2829,22 +2850,79 @@
         const round = state.stageRound;
         const seconds = Math.max(0, Math.ceil((round.map.time - getGameNow()) / 1000));
         const label = document.querySelector("#stageChallengeStatus");
-        const recovery = round.recovering ? " · 请选择安全方向" : "";
+        const recovery = state.recovering ? " · 请选择安全方向" : "";
         const value = `${round.map.name} · 目标 ${round.count}/${round.map.goal} · 剩余 ${seconds} 秒${recovery}`;
         if (label.textContent !== value) label.textContent = value;
       }
       if (!lobby.hidden) renderStageLobby();
-      menu.hidden = !globalThis.__SNAKE_TEST__ || isRoundLocked();
+      menu.hidden = isRoundLocked();
+      renderStageSkinShop();
       if (menu.hidden) return;
       const unlocked = getStageProfile().unlocked;
       const qualified = getQualifiedSnakeCount();
       const button = document.querySelector("#stageTwoButton");
-      button.textContent = unlocked ? "第二关 · 地图挑战" : "花 100 糖豆解锁第二关";
+      const buttonText = unlocked ? "第二关 · 地图挑战" : "花 100 糖豆解锁第二关";
+      if (button.textContent !== buttonText) button.textContent = buttonText;
       button.disabled = !unlocked && (qualified < StageTwo.unlockCount || state.coins < StageTwo.unlockCost);
       button.setAttribute("aria-pressed", String(state.stage === 2));
       document.querySelector("#stageOneButton").setAttribute("aria-pressed", String(state.stage === 1));
-      document.querySelector("#stageUnlockStatus").textContent = unlocked
-        ? "" : `15 级小蛇 ${qualified}/${StageTwo.unlockCount}`;
+      const unlockStatus = document.querySelector("#stageUnlockStatus");
+      const statusText = unlocked ? "" : `15 级小蛇 ${qualified}/${StageTwo.unlockCount}`;
+      if (unlockStatus.textContent !== statusText) unlockStatus.textContent = statusText;
+    }
+
+    function getSelectedSkin() {
+      const profile = state.players[state.activePlayerId]?.stageTwo;
+      return StageTwo.equippedSkin(profile, state.selectedSnakeType.id);
+    }
+
+    function getSkinBonus() {
+      return getSelectedSkin()?.bonus || {};
+    }
+
+    function getEffectiveAppleMultiplier() {
+      return getSkinBonus().scoreMultiplier || 1;
+    }
+
+    function updateStageSkin(action, id) {
+      if (isRoundLocked()) return false;
+      const profile = getStageProfile();
+      const snakeId = state.selectedSnakeType.id;
+      const next = action === "buy" && state.stage === 2 ? StageTwo.buySkin(profile, snakeId, id)
+        : action === "equip" ? StageTwo.equipSkin(profile, snakeId, id) : null;
+      if (!next || !writeStageProfile(next)) return false;
+      renderStageMenu();
+      return true;
+    }
+
+    function renderStageSkinShop() {
+      const shop = document.querySelector("#stageSkinShop");
+      const profile = getStageProfile();
+      shop.hidden = !profile.unlocked || isRoundLocked();
+      if (shop.hidden) return;
+      const snake = state.selectedSnakeType;
+      const equipped = getSelectedSkin();
+      const snapshot = `${state.activePlayerId}:${state.stage}:${snake.id}:${profile.gold}:${equipped?.id || ""}:${Object.keys(profile.skins.owned).length}`;
+      if (shop.dataset.snapshot === snapshot) return;
+      shop.dataset.snapshot = snapshot;
+      document.querySelector("#stageSkinSummary").textContent = `${snake.name}皮肤 · ${equipped?.name || "原皮"}`;
+      document.querySelectorAll("[data-skin-option]").forEach(button => {
+        const kind = button.dataset.skinOption;
+        const skin = StageTwo.skinsForSnake(snake.id).find(option => option.id === `${snake.id}:${kind}`);
+        const worn = (skin?.id || "") === (equipped?.id || "");
+        const owned = !skin || Boolean(profile.skins.owned[skin.id]);
+        const action = worn ? "已穿戴" : owned ? "穿戴" : `${skin.price} 金币购买`;
+        button.lastElementChild.textContent = skin ? `${skin.name} · ${skin.description} · ${action}` : `原皮 · ${action}`;
+        button.disabled = worn || (!owned && (state.stage !== 2 || profile.gold < skin.price));
+        button.setAttribute("aria-pressed", String(worn));
+        button.dataset.skinId = skin?.id || "";
+        button.dataset.owned = String(owned);
+        if (skin) {
+          const col = skin.artIndex % 4;
+          const row = Math.floor(skin.artIndex / 4);
+          button.firstElementChild.style.backgroundPosition = `${col * 100 / 3}% ${row * 20}%`;
+        }
+      });
     }
 
     function renderStageLobby() {
@@ -2861,7 +2939,8 @@
       const buyMap = document.querySelector("#stageBuyMap");
       buyMap.hidden = ownsMap;
       buyMap.disabled = profile.gold < map.price;
-      buyMap.textContent = `${map.price} 金币购买地图`;
+      const mapPrice = `${map.price} 金币购买地图`;
+      if (buyMap.textContent !== mapPrice) buyMap.textContent = mapPrice;
       const goal = map.objective;
       if (objective.textContent !== goal) objective.textContent = goal;
       document.querySelector("#stageBuyGold").disabled = state.coins < 100;
@@ -2963,18 +3042,39 @@
       const round = state.stageRound;
       if (!round || state.stage !== 2) return;
       const current = state.apples.filter(apple => apple.stageTarget).length;
-      for (let remaining = round.map.targets - current; remaining > 0; remaining--) {
-        const cell = findFreeCell();
-        if (!cell) return;
+      if (current >= round.map.targets) return;
+      const candidates = reachableTargetCells();
+      for (let remaining = round.map.targets - current; remaining > 0 && candidates.length; remaining--) {
+        const index = Math.floor(Math.random() * candidates.length);
+        const [cell] = candidates.splice(index, 1);
         state.apples.push({ ...cell, type: "gold", stageTarget: true });
       }
+    }
+
+    function reachableTargetCells() {
+      const [head, ...body] = state.snake.body;
+      const visited = new Set([...body, ...state.obstacles, head].map(cell => cell.y * CONFIG.cells + cell.x));
+      const frontier = [head];
+      const candidates = [];
+      for (let index = 0; index < frontier.length; index++) {
+        const current = frontier[index];
+        for (const direction of Object.values(DIR_VECTORS)) {
+          const cell = { x: current.x + direction.x, y: current.y + direction.y };
+          const key = cell.y * CONFIG.cells + cell.x;
+          if (!isInsideBoard(cell) || visited.has(key)) continue;
+          visited.add(key);
+          frontier.push(cell);
+          if (!isCellBlocked(cell.x, cell.y)) candidates.push(cell);
+        }
+      }
+      return candidates;
     }
 
     function prepareStageRound() {
       const map = StageTwo.maps[state.selectedMapId];
       state.stageRound = {
         mapId: state.selectedMapId, map, count: 0, targetMoveAt: map.moveEvery || 0,
-        readyAt: { magnet: 0, shield: 0 }, shieldUntil: 0, recovering: false
+        readyAt: { magnet: 0, shield: 0 }, shieldUntil: 0
       };
       state.obstacles = StageTwo.mapObstacles(state.selectedMapId);
       state.roundMission = null;
@@ -3016,9 +3116,15 @@
 
     function holdForSafeDirection() {
       if (Object.values(DIR_VECTORS).some(isSafeDirection)) {
-        state.stageRound.recovering = true;
-      } else {
+        state.recovering = true;
+        if (state.stage === 1) {
+          state.effects.push({ kind: "floatText", x: els.canvas.width / 2,
+            y: els.canvas.height * 0.3, text: "稳稳救场，请选择安全方向", bornAt: performance.now(), life: 2200 });
+        }
+      } else if (state.stage === 2) {
         finishStageRound(false, "没有可转向的安全格。");
+      } else {
+        endGame();
       }
     }
 
@@ -3255,7 +3361,7 @@
     }
 
     function addCandyPoints(points, options = {}) {
-      const multiplier = options.applySnakeBonus === false ? 1 : (state.selectedSnakeType?.id === "candy" ? 1.2 : 1);
+      const multiplier = options.applySnakeBonus === false ? 1 : getCandyMultiplier();
       const awarded = Math.round(Math.max(0, points) * multiplier);
       state.coins += awarded;
       saveCoins();
@@ -3263,10 +3369,14 @@
       return awarded;
     }
 
+    function getCandyMultiplier() {
+      return state.selectedSnakeType.id === "candy" ? getSkinBonus().candyMultiplier || 1.2 : 1;
+    }
+
     function createRoundChestReward(score) {
       const rawCandy = CONFIG.chestRewards.baseCandy + Math.floor(Math.max(0, score) / CONFIG.chestRewards.scoreDivisor) * 5;
       const baseCandy = Math.min(CONFIG.chestRewards.maxCandy, Math.max(CONFIG.chestRewards.minCandy, rawCandy));
-      const candy = state.selectedSnakeType?.id === "candy" ? Math.round(baseCandy * 1.2) : baseCandy;
+      const candy = Math.round(baseCandy * getCandyMultiplier());
       return {
         id: Date.now(),
         candy,
@@ -3438,9 +3548,10 @@
       state.chestChoices = null;
       state.boss = null;
       state.combo = { count: 0, expireAt: 0 };
-      state.talent.safeTurnCharges = state.selectedSnakeType.id === "sprout" ? 1 : 0;
+      const bonus = getSkinBonus();
+      state.talent.safeTurnCharges = state.selectedSnakeType.id === "sprout" ? bonus.safeTurnCharges || 1 : 0;
       state.talent.firePassCharges = 0;
-      state.talent.oceanWrapCharges = state.selectedSnakeType.id === "ocean" ? 1 : 0;
+      state.talent.oceanWrapCharges = state.selectedSnakeType.id === "ocean" ? bonus.oceanWrapCharges || 1 : 0;
       renderThemeSwitcher();
       renderAdventurePanel();
     }
@@ -3564,7 +3675,9 @@
     /* ---- 苹果效果 ---- */
     function applyAppleEffect(appleType, now) {
       if (appleType.effect === "slow") {
-        const duration = ["cloud", "berry"].includes(state.selectedSnakeType.id) ? 7500 : 5000;
+        const bonus = getSkinBonus();
+        const base = ["cloud", "berry"].includes(state.selectedSnakeType.id) ? 7500 : 5000;
+        const duration = (base + (bonus.blueberryExtraMs || 0)) * (bonus.cloudDurationMultiplier || 1);
         setTemporarySpeed(Math.round(state.selectedSnakeType.tickMs * 1.45), duration, getGameNow());
       } else if (appleType.effect === "shrink") {
         shrinkSnake(2);
@@ -3588,25 +3701,31 @@
       const comboTier = state.combo.count >= 10 ? 3 : state.combo.count >= 6 ? 2 : state.combo.count >= 3 ? 1 : 0;
       const eventBonus = state.roundEvent?.comboBonus || 0;
       const comboMultiplier = 1 + (comboTier + eventBonus) * 0.25;
-      state.score += Math.round(appleType.points * getEffectiveScoreMultiplier(state.selectedSnakeType) * comboMultiplier);
+      const skinBonus = getSkinBonus();
+      state.score += Math.round(appleType.points * getEffectiveScoreMultiplier(state.selectedSnakeType) *
+        comboMultiplier * getEffectiveAppleMultiplier());
       state.roundStats.applesEaten += 1;
       updateDailyProgress("apples");
       if (appleType.id === "gold") {
-        if (state.selectedSnakeType.id === "fire") state.talent.firePassCharges = 1;
-        if (state.selectedSnakeType.id === "apple" && Math.random() < 0.28) addAppleOfType("gold");
-        if (state.selectedSnakeType.id === "coin") addCandyPoints(15);
+        if (state.selectedSnakeType.id === "fire") {
+          state.talent.firePassCharges = Math.min(skinBonus.firePassMax || 1, state.talent.firePassCharges + 1);
+        }
+        if (state.selectedSnakeType.id === "apple" && Math.random() < (skinBonus.goldenSpawnChance || 0.28)) {
+          addAppleOfType("gold");
+        }
+        if (state.selectedSnakeType.id === "coin") addCandyPoints(skinBonus.goldenCandy || 15);
       }
       if (["slow", "shrink"].includes(appleType.id) && state.selectedSnakeType.id === "rainbow") {
-        awardSkillPoints({ bonusScore: 15 });
-      }
-      if (state.score > state.best) {
-        state.best = state.score;
-        saveBest();
+        awardSkillPoints({ bonusScore: skinBonus.rainbowScore || 15 });
       }
       if (options.magnet) growSnakeFromTail();
       applyAppleEffect(appleType, now);
       if (state.selectedSnakeType.id === "spark" && state.combo.count >= 3) {
-        state.score += 4 * Math.min(3, Math.floor(state.combo.count / 3));
+        state.score += 4 * Math.min(3, Math.floor(state.combo.count / 3)) + (skinBonus.sparkBonus || 0);
+      }
+      if (state.score > state.best) {
+        state.best = state.score;
+        saveBest();
       }
       if (state.stage !== 2 && state.roundStats.applesEaten === 4 && !state.goldenRunner) spawnGoldenRunner();
       if (state.roundStats.applesEaten >= 7 && !state.mysteryChest && !state.chestChoices) spawnMysteryChest();
@@ -3644,7 +3763,7 @@
       updateRoundMission();
       let text = type.name;
       if (type.action === "candy") {
-        const bonus = state.selectedSnakeType.id === "flower" ? 10 : 0;
+        const bonus = state.selectedSnakeType.id === "flower" ? getSkinBonus().flowerCandy || 10 : 0;
         const awarded = addCandyPoints((type.amount || 20) + bonus);
         text = `糖果+${awarded}糖豆`;
       } else if (type.action === "jelly") {
@@ -3717,7 +3836,9 @@
       } else if (itemId === "feast") {
         for (let i = 0; i < 5; i += 1) addAppleOfType("gold");
       } else if (itemId === "slowTime") {
-        const duration = state.selectedSnakeType.id === "cloud" ? Math.round(CONFIG.shopDurations.slowTime * 1.55) : CONFIG.shopDurations.slowTime;
+        const duration = state.selectedSnakeType.id === "cloud"
+          ? Math.round(CONFIG.shopDurations.slowTime * 1.55 * (getSkinBonus().cloudDurationMultiplier || 1))
+          : CONFIG.shopDurations.slowTime;
         setTemporarySpeed(Math.round(state.selectedSnakeType.tickMs * 1.55), duration, now);
       }
     }
@@ -3797,13 +3918,18 @@
     function collectGoldenRunner(now) {
       if (!state.goldenRunner) return;
       state.goldenRunner = null;
-      state.score += Math.round(90 * getEffectiveScoreMultiplier(state.selectedSnakeType));
+      const points = Math.round(90 * getEffectiveScoreMultiplier(state.selectedSnakeType) * getEffectiveAppleMultiplier());
+      state.score += points;
+      if (state.score > state.best) {
+        state.best = state.score;
+        saveBest();
+      }
       addCandyPoints(15);
       growSnakeFromTail();
       growSnakeFromTail();
       updateDailyProgress("goldens");
       unlockCollection("golden");
-      state.effects.push({ kind: "floatText", x: els.canvas.width / 2, y: els.canvas.height * 0.42, text: "追到金苹果! +90", bornAt: now, life: 1200 });
+      state.effects.push({ kind: "floatText", x: els.canvas.width / 2, y: els.canvas.height * 0.42, text: `追到金苹果! +${points}`, bornAt: now, life: 1200 });
       updateRoundMission();
     }
 
@@ -3838,7 +3964,7 @@
         if (state.stageRound.readyAt[choice.id] <= getGameNow()) addCandyPoints(10);
         else state.stageRound.readyAt[choice.id] = getGameNow();
       }
-      if (state.selectedSnakeType.id === "gem") addCandyPoints(15);
+      if (state.selectedSnakeType.id === "gem") addCandyPoints(getSkinBonus().gemCandy || 15);
       state.effects.push({ kind: "floatText", x: els.canvas.width / 2, y: els.canvas.height * 0.47, text: `${choice.name}到手!`, bornAt: performance.now(), life: 1100 });
     }
 
@@ -3867,9 +3993,9 @@
       const current = state.snake.direction || { x: 1, y: 0 };
       const isReverse = wanted.x + current.x === 0 && wanted.y + current.y === 0;
       if (!isReverse) {
-        if (state.stageRound?.recovering) {
+        if (state.recovering) {
           if (!isSafeDirection(wanted)) return;
-          state.stageRound.recovering = false;
+          state.recovering = false;
           state.timing.accumulator = 0;
         }
         state.snake.nextDirection = wanted;
@@ -3878,7 +4004,7 @@
 
     /* ---- 单步推进（核心逻辑，固定步长调用） ---- */
     function step(now) {
-      if (state.phase !== "playing" || state.stageRound?.recovering) return;
+      if (state.phase !== "playing" || state.recovering) return;
 
       moveStageTarget();
       applyMagnetPull();
@@ -3909,16 +4035,18 @@
           const blocked = isStoneCell(wrappedHead) || state.snake.body.some(part => part.x === wrappedHead.x && part.y === wrappedHead.y);
           if (!blocked) {
             state.talent.oceanWrapCharges -= 1;
-            state.snake.body.unshift(wrappedHead);
-            state.snake.body.pop();
+            if (state.stage === 2) moveSnakeTo(wrappedHead, now);
+            else {
+              state.snake.body.unshift(wrappedHead);
+              state.snake.body.pop();
+            }
             state.effects.push({ kind: "floatText", x: wrappedHead.x * CELL_SIZE, y: wrappedHead.y * CELL_SIZE, text: "潮汐穿越!", bornAt: now, life: 1000 });
             return;
           }
         }
         if (state.selectedSnakeType.id === "sprout" && state.talent.safeTurnCharges > 0) {
           state.talent.safeTurnCharges -= 1;
-          useShieldSave();
-          state.effects.push({ kind: "floatText", x: els.canvas.width / 2, y: els.canvas.height * 0.5, text: "稳稳蛇救场!", bornAt: now, life: 1100 });
+          holdForSafeDirection();
           return;
         }
         if (hitSelf && state.selectedSnakeType.id === "fire" && state.talent.firePassCharges > 0) {
@@ -3935,6 +4063,10 @@
         return;
       }
 
+      moveSnakeTo(newHead, now);
+    }
+
+    function moveSnakeTo(newHead, now) {
       state.snake.body.unshift(newHead);
       const appleIndex = state.apples.findIndex(a => a.x === newHead.x && a.y === newHead.y);
       const powerupIndex = state.boardPowerups.findIndex(item => item.x === newHead.x && item.y === newHead.y);
@@ -3990,6 +4122,7 @@
       state.apples = [];
       state.boardPowerups = [];
       state.score = 0;
+      state.recovering = false;
       resetRoundStats();
       prepareRoundAdventure();
       if (state.stage === 2) prepareStageRound();
@@ -4083,9 +4216,10 @@
       renderCurrentSnakeHud();
       renderSnakeDetail();
       if (state.phase === "menu" || state.phase === "gameover") {
-        showMessage("先选一条小蛇",
+        if (hasPendingChest()) return true;
+        showMessage(state.stage === 2 ? "地图挑战" : "先选一条小蛇",
           `现在选中：${state.selectedSnakeType.name}。${state.selectedSnakeType.note}`,
-          "开始游戏");
+          state.stage === 2 ? "开始挑战" : "开始游戏");
       }
       return true;
     }
@@ -4216,7 +4350,9 @@
     /* ---- 整条蛇：角色蛇头 + 严格格内的软糖身体 ---- */
     function drawSnakeBody() {
       const { ctx } = els;
-      const type = state.selectedSnakeType;
+      const skin = getSelectedSkin();
+      const original = state.selectedSnakeType;
+      const type = skin ? { ...original, body: skin.color } : original;
       const body = state.snake.body;
       if (!body.length) return;
       const baseRadius = CELL_SIZE * CONFIG.visualScale.snakeRadius;
@@ -4231,6 +4367,19 @@
       drawLevelAura(hcx, hcy, baseRadius * CONFIG.visualScale.headScale, perks, type);
       drawCharacterNeck(hcx, hcy, type, state.snake.direction);
       drawCardPortraitHead(hcx, hcy, baseRadius * CONFIG.visualScale.headScale, type, state.snake.direction, perks);
+      if (skin) drawEquippedSkinDecoration(head, skin);
+    }
+
+    const stageSkinDecor = new Image();
+    stageSkinDecor.src = "assets/stage-skin-decor.png";
+
+    function drawEquippedSkinDecoration(head, skin) {
+      if (!stageSkinDecor.complete || !stageSkinDecor.naturalWidth) return;
+      const { x, y } = cellRect(head);
+      const tile = stageSkinDecor.naturalWidth / 4;
+      const col = skin.artIndex % 4;
+      const row = Math.floor(skin.artIndex / 4);
+      els.ctx.drawImage(stageSkinDecor, col * tile, row * tile, tile, tile, x, y, CELL_SIZE, CELL_SIZE);
     }
 
     function drawCharacterSnakeSegments(body, type, radius, perks) {
@@ -5124,7 +5273,7 @@
        UI 同步：把 state 投影到 DOM
        ========================================================================= */
     function syncHud() {
-      if (globalThis.__SNAKE_TEST__) renderStageMenu();
+      renderStageMenu();
       const metrics = `${state.score}|${state.best}|${state.roundHistory.length}|${state.coins}`;
       if (hudSnapshot.metrics !== metrics) {
         hudSnapshot.metrics = metrics;
@@ -5566,6 +5715,7 @@
       renderShop();
       renderSnakeCards();
       renderPlayerSwitcher();
+      els.restartButton.disabled = state.stage === 2 && isRoundLocked();
       els.playerEdit.disabled = isRoundLocked();
       els.playerAdd.disabled = isRoundLocked() || Object.keys(state.players).length >= CONFIG.players.maxCount;
       // 其他阶段的提示由调用方通过 showMessage 显式给出
@@ -5618,7 +5768,7 @@
        ========================================================================= */
     document.addEventListener("keydown", event => {
       const keyMap = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
-      const stageControl = event.target?.closest?.("#stageMenu, #stageLobby, #stageHud");
+      const stageControl = event.target?.closest?.("#stageMenu, #stageLobby, #stageHud, #stageSkinShop");
       if (stageControl && (event.code === "Space" || event.target.tagName === "SELECT")) return;
       const skill = event.code === "Digit1" ? "magnet" : event.code === "Digit2" ? "shield" : null;
       if (state.stage === 2 && skill && !event.repeat && activateStageSkill(skill)) {
@@ -5650,6 +5800,11 @@
     document.querySelector("#stageOneButton").addEventListener("click", () => selectStage(1));
     document.querySelector("#stageTwoButton").addEventListener("click", () => {
       if (getStageProfile().unlocked || unlockStageTwo()) selectStage(2);
+    });
+    document.querySelectorAll("[data-skin-option]").forEach(button => {
+      button.addEventListener("click", () => updateStageSkin(
+        button.dataset.owned === "true" ? "equip" : "buy", button.dataset.skinId
+      ));
     });
     const stageMapSelect = document.querySelector("#stageMap");
     stageMapSelect.innerHTML = "";
@@ -5805,11 +5960,17 @@
         selectStage,
         newGame,
         collectAppleAt,
+        collectGoldenRunner,
         updateStageLobby,
         finishStageRound,
         selectStageMap,
         activateStageSkill,
         moveStageTarget,
+        replenishStageTargets,
+        updateStageSkin,
+        getEffectiveAppleMultiplier,
+        applyBoardPowerup,
+        chooseMysteryChestReward,
         applyMagnetPull,
         setDirection,
         applyPlayerToState,

@@ -72,6 +72,55 @@ const StageTwo = (() => {
     };
   }
 
+  const snakeSkins = {
+    sprout: ["翡翠急救", "每局自动救场 2 次", { safeTurnCharges: 2 }, "#55ddac"],
+    apple: ["琥珀丰收", "金苹果追加概率提高到 38%", { goldenSpawnChance: 0.38 }, "#ffc754"],
+    spark: ["霓虹连击", "触发连击天赋额外加 5 分", { sparkBonus: 5 }, "#67b9ff"],
+    berry: ["冰晶慢拍", "蓝苹果的慢动作再延长 1.5 秒", { blueberryExtraMs: 1_500 }, "#a5d7ff"],
+    coin: ["鎏金赏金", "金苹果额外发放的糖豆提升到 20", { goldenCandy: 20 }, "#ffe276"],
+    rainbow: ["虹彩好运", "蓝、紫苹果的天赋额外分提升到 20", { rainbowScore: 20 }, "#f3a9ff"],
+    flower: ["蔷薇糖罐", "糖果道具天赋额外发放 15 糖豆", { flowerCandy: 15 }, "#ff9fbd"],
+    cloud: ["暮霞时光", "原有慢动作持续时间增加 20%", { cloudDurationMultiplier: 1.2 }, "#e6c5ff"],
+    gem: ["紫晶鉴定", "藤蔓礼盒天赋额外发放 20 糖豆", { gemCandy: 20 }, "#c79aff"],
+    candy: ["焦糖存钱罐", "糖豆天赋倍率提高到 1.25", { candyMultiplier: 1.25 }, "#ffac78"],
+    ocean: ["潮汐回环", "每局可安全穿越棋盘外边界 2 次", { oceanWrapCharges: 2 }, "#6ce6ed"],
+    fire: ["星火穿行", "每个金苹果加 1 次穿身，可存 2 次", { firePassMax: 2 }, "#ff8769"]
+  };
+
+  const skinCatalog = Object.fromEntries(Object.entries(snakeSkins).map(([snakeId, data], index) => {
+    const [name, description, bonus, color] = data;
+    return [snakeId, [
+      { id: `${snakeId}:score`, name: "星纹计分", description: "苹果得分提高 10%", price: 4,
+        bonus: { scoreMultiplier: 1.1 }, color, artIndex: index * 2 },
+      { id: `${snakeId}:talent`, name, description, price: 6, bonus, color, artIndex: index * 2 + 1 }
+    ]];
+  }));
+
+  function skinsForSnake(snakeId) {
+    return Object.hasOwn(skinCatalog, snakeId) ? skinCatalog[snakeId] : [];
+  }
+
+  function buySkin(profile, snakeId, id) {
+    const skin = skinsForSnake(snakeId).find(option => option.id === id);
+    if (!profile.unlocked || !skin || profile.skins.owned[id] || profile.gold < skin.price) return null;
+    return {
+      ...profile, gold: profile.gold - skin.price,
+      skins: { ...profile.skins, owned: { ...profile.skins.owned, [id]: true } }
+    };
+  }
+
+  function equipSkin(profile, snakeId, id) {
+    const skins = skinsForSnake(snakeId);
+    if (!skins.length || (id && (!profile.skins.owned[id] || !skins.some(skin => skin.id === id)))) return null;
+    if ((profile.skins.equipped[snakeId] || "") === id) return null;
+    return { ...profile, skins: { ...profile.skins, equipped: { ...profile.skins.equipped, [snakeId]: id } } };
+  }
+
+  function equippedSkin(profile, snakeId) {
+    const id = profile?.skins.equipped[snakeId];
+    return id && profile.skins.owned[id] ? skinsForSnake(snakeId).find(skin => skin.id === id) || null : null;
+  }
+
   function createProfile() {
     return {
       unlocked: false,
@@ -187,6 +236,6 @@ const StageTwo = (() => {
   return {
     unlockCost, unlockLevel, unlockCount, energyCost, maps, createProfile, normalizeProfile,
     countQualified, unlock, readEnergy, spendEnergy, feed, exchange, completeChallenge, claimAllSnakes,
-    mapObstacles, buyMap, skills, skillCosts, upgradeSkill
+    mapObstacles, buyMap, skills, skillCosts, upgradeSkill, skinsForSnake, buySkin, equipSkin, equippedSkin
   };
 })();

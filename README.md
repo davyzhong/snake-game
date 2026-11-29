@@ -1,6 +1,6 @@
 ---
 name: snake-game
-description: 单文件 HTML5 贪吃蛇吃苹果 — 12 条带天赋小蛇（左右各 6 条）+ 果园竞技场视觉 + 糖豆经济 + 等级经验 + 局内功能（磁铁/护盾/苹果雨/慢动作）+ 玩家档案 + 宝箱持久化。零依赖、双击即玩。
+description: 静态 HTML5 贪吃蛇吃苹果 — 12 条带天赋小蛇（左右各 6 条）+ 果园竞技场视觉 + 糖豆经济 + 等级经验 + 局内功能（磁铁/护盾/苹果雨/慢动作）+ 玩家档案 + 宝箱持久化。零依赖、双击即玩。
 license: MIT
 homepage: https://github.com/davyzhong/snake-game
 ---
@@ -11,9 +11,9 @@ homepage: https://github.com/davyzhong/snake-game
 
 ![CI workflow 状态](https://img.shields.io/github/actions/workflow/status/davyzhong/snake-game/screenshot.yml) ![GitHub Stars](https://img.shields.io/github/stars/davyzhong/snake-game)
 
-**单文件 HTML5 桌面游戏 · 12 条带天赋小蛇 · 果园竞技场视觉 · 双击即玩，零依赖**
+**静态 HTML5 桌面游戏 · 12 条带天赋小蛇 · 果园竞技场视觉 · 双击即玩，零依赖**
 
-[![Version 版本](https://img.shields.io/badge/version-v0.5.0-blue)](./outputs/docs/CHANGELOG.md)
+[![Version 版本](https://img.shields.io/badge/version-v0.6.0-blue)](./outputs/docs/CHANGELOG.md)
 [![HTML5 原生技术](https://img.shields.io/badge/HTML5-vanilla-orange)](./outputs/snake-game.html)
 [![License 许可证](https://img.shields.io/badge/license-MIT-lightgrey)](./LICENSE)
 [![Snakes 小蛇数量](https://img.shields.io/badge/snakes-12%20with%20talents-green)](#-12-条小蛇各有天赋)
@@ -29,28 +29,30 @@ homepage: https://github.com/davyzhong/snake-game
 
 ```mermaid
 flowchart LR
-    A[index.html 入口] --> B[游戏主循环<br/>Canvas 渲染]
+    A[snake-game.html 入口] --> B[游戏主循环<br/>Canvas 渲染]
+    B --> E[stage-two.js<br/>地图 · 兑换 · 技能 · 皮肤]
     B --> C[游戏状态<br/>蛇 · 食物 · 天赋]
     B --> D[输入处理<br/>键盘 / 触屏]
     C --> B
     S[scripts/screenshot.js<br/>Playwright] -. 自动生成 .-> O[outputs/<br/>README 截图]
 ```
 
-## 🎮 真实界面（v0.5.0 当前版本）
+## 🎮 第一关界面
 
 <p align="center">
-  <a href="outputs/snake-game-snake-select-latest.png"><img src="outputs/snake-game-snake-select-latest.png" width="800" alt="v0.5.0 实际游戏界面：12 条带天赋小蛇选择面板，左右各 6 条蛇卡片 + 中央选蛇对话框 + 顶部 HUD 玩家 1/分数/最高分/糖豆/当前蛇/等级经验 + 底部 4 个局内功能（磁铁/护盾/苹果雨/慢动作）" /></a>
+  <a href="outputs/snake-game-snake-select-latest.png"><img src="outputs/snake-game-snake-select-latest.png" width="800" alt="第一关实际游戏界面：12 条带天赋小蛇选择面板，左右各 6 条蛇卡片 + 中央选蛇对话框 + 顶部 HUD 玩家 1/分数/最高分/糖豆/当前蛇/等级经验 + 底部 4 个局内功能（磁铁/护盾/苹果雨/慢动作）" /></a>
 </p>
 
-> **真实截图**（2026-09-21 手动截取）：完整的开局选蛇界面 — 左右各 6 条带天赋小蛇卡片（编号 1-12）、中央"先选一条小蛇"对话框显示当前玩家选中的稳稳蛇、顶部 HUD 显示玩家 1 / 分数 / 最高分 / 糖豆 / 当前蛇 / 等级经验、底部 4 个局内功能按钮（磁铁 / 护盾 / 苹果雨 / 慢动作）。
+> **第一关实拍**：完整的开局选蛇界面 — 左右各 6 条带天赋小蛇卡片（编号 1-12）、中央"先选一条小蛇"对话框显示当前玩家选中的稳稳蛇、顶部 HUD 显示玩家 1 / 分数 / 最高分 / 糖豆 / 当前蛇 / 等级经验、底部 4 个局内功能按钮（磁铁 / 护盾 / 苹果雨 / 慢动作）。
 
 ---
 
 ## 这是什么
 
-**贪吃蛇吃苹果** 是一款**单文件 HTML5 桌面游戏**：
+**贪吃蛇吃苹果** 是一款**静态 HTML5 桌面游戏**：
 
 - 🐍 **12 条带天赋小蛇**（左右各 6 条）— 每条都有独特的速度、得分倍率、被动天赋
+- 🗺️ **第二关地图挑战** · 任意 3 条蛇达到 15 级后支付 100 糖豆解锁。三张地图有独立目标，支持苹果补能、磁铁和护盾升级、金币兑换与 24 款强化皮肤。
 - 🎯 **果园竞技场视觉系统** — 完整背景图、果实装饰、HUD 美化（v0.5.0 阶段重做）
 - 🎮 **4 个局内功能** — 磁铁（自动吸附附近苹果）/ 护盾（撞边界保护一次）/ 苹果雨（5 秒下 5 个金苹果）/ 慢动作（8 秒慢速转动）
 - 💎 **糖豆经济 + 等级经验** — 每局获得糖豆可在局内商店购买功能，经验提升等级
@@ -107,11 +109,11 @@ start outputs/snake-game.html
 
 ## 📸 截图矩阵（自动化生成 · 永不脱节）
 
-> ✅ **v0.5.0 截图自动化**：所有截图由 `scripts/screenshot.js` (Playwright) 自动生成，CI 每天 0 点重跑 + push 触发。**禁止人工手动 update 截图**。
+> ✅ **截图自动化**：所有截图由 `scripts/screenshot.js` (Playwright) 自动生成，CI 每天 UTC 0 点运行，也在相关文件推送后触发。**禁止人工手动 update 截图**。
 
 <p align="center">
-  <a href="outputs/snake-game-snake-select-latest.png"><img src="outputs/snake-game-snake-select-latest.png" width="540" alt="v0.5.0 桌面端选蛇界面" /></a>
-  <a href="outputs/snake-game-mobile-select.png"><img src="outputs/snake-game-mobile-select.png" width="240" alt="v0.5.0 移动端响应式选蛇界面" /></a>
+  <a href="outputs/snake-game-snake-select-latest.png"><img src="outputs/snake-game-snake-select-latest.png" width="540" alt="第一关桌面选蛇界面" /></a>
+  <a href="outputs/snake-game-mobile-select.png"><img src="outputs/snake-game-mobile-select.png" width="240" alt="第一关移动端选蛇界面" /></a>
 </p>
 
 | 场景 | 截图文件 | 描述 |
@@ -163,9 +165,9 @@ node scripts/screenshot.js
 ```text
 snake-game/
 ├── README.md           ← 你正在看的（v2 中文为主）
-├── README.en.md        ← 英文版
 ├── outputs/
-│   ├── snake-game.html ← 主程序（单文件 HTML5 游戏）
+│   ├── snake-game.html ← 主程序
+│   ├── stage-two.js    ← 第二关数值与规则
 │   ├── snake-game-snake-select-latest.png ← 最新截图（2026-09-21）
 │   ├── AGENTS.md       ← Codex 工作指南
 │   ├── CLAUDE.md       ← Claude 工作指南
@@ -193,9 +195,10 @@ snake-game/
 - [x] **v0.2** — 多蛇系统
 - [x] **v0.3** — 阶段 1 视觉重做
 - [x] **v0.4** — 天赋 + 任务系统
-- [x] **v0.5**（当前）— 12 条带天赋小蛇 + 20 级成长 + 玩家档案 + 宝箱持久化 + 果园竞技场视觉
+- [x] **v0.5**— 12 条带天赋小蛇 + 20 级成长 + 玩家档案 + 宝箱持久化 + 果园竞技场视觉
 - [x] **v0.5.1** — README 截图自动化（Playwright + GitHub Action 集成）
-- [ ] **v0.6** — 多人在线对战（计划中）
+- [x] **v0.6** — 第二关地图挑战、能量、技能、金币与强化皮肤
+- [ ] **多人在线对战**（远期方向）
 - [ ] **v1.0** — 完整 RPG 化（天赋树、技能、装备系统）
 
 详见 [outputs/docs/ROADMAP.md](./outputs/docs/ROADMAP.md)
@@ -225,7 +228,7 @@ snake-game/
 ---
 
 <div align="center">
-<sub>🐍 <b>贪吃蛇的现代化演绎：单文件 + 零依赖 + RPG 元素 + 果园美学。</b></sub>
+<sub>🐍 <b>静态贪吃蛇 · 经典模式与地图挑战。</b></sub>
 <br><br>
 <sub>🎮 现在打开 <a href="./outputs/snake-game.html">outputs/snake-game.html</a> 即可游玩。</sub>
 </div>

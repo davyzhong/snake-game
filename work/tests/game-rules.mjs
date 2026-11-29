@@ -25,7 +25,7 @@ class FakeElement {
   querySelectorAll() { return []; }
 }
 
-function createGameHarness(savedPlayers) {
+function createGameHarness(savedPlayers, random = Math.random) {
   const html = readFileSync(new URL("../../outputs/snake-game.html", import.meta.url), "utf8");
   const script = html.match(/<script>([\s\S]*)<\/script>/)?.[1];
   assert.ok(script, "game script should be present");
@@ -87,7 +87,7 @@ function createGameHarness(savedPlayers) {
     requestAnimationFrame: () => 1,
     Image: class { constructor() { this.complete = false; this.naturalWidth = 0; } },
     Date,
-    Math,
+    Math: Object.assign(Object.create(Math), { random }),
     Object,
     JSON,
     Number,
@@ -239,10 +239,10 @@ challenge.state.snake.direction = { x: 1, y: 0 };
 challenge.state.snake.nextDirection = { x: 1, y: 0 };
 challenge.step(0);
 assert.equal(challenge.state.snake.body[0].x, 16, "a shield does not move the snake through stone");
-assert.equal(challenge.state.stageRound.recovering, true);
+assert.equal(challenge.state.recovering, true);
 assert.equal(challenge.state.stageRound.shieldUntil, 0);
 challenge.setDirection("up");
-assert.equal(challenge.state.stageRound.recovering, false);
+assert.equal(challenge.state.recovering, false);
 challenge.finishStageRound(true);
 assert.equal(challenge.selectStageMap("moon"), true);
 assert.equal(challenge.updateStageLobby("map", "moon"), true);
@@ -261,5 +261,113 @@ challenge.applyMagnetPull();
 assert.equal(challenge.state.stageRound.count, 0, "moving targets are caught by the head, not a magnet");
 challenge.step(0);
 assert.equal(challenge.state.stageRound.count, 1);
+challenge.state.selectedSnakeType = challenge.CONFIG.snakeTypes.find(type => type.id === "ocean");
+challenge.state.talent.oceanWrapCharges = 1;
+challenge.state.snake.body = [{ x: 25, y: 12 }, { x: 24, y: 12 }, { x: 23, y: 12 }];
+challenge.state.apples = [{ x: 0, y: 12, type: "gold", stageTarget: true }];
+challenge.state.boardPowerups = [];
+challenge.step(0);
+assert.equal(challenge.state.stageRound.count, 2, "a wrapped landing collects the target");
+challenge.state.snake.body = [{ x: 1, y: 1 }, { x: 1, y: 2 }];
+challenge.state.obstacles = [{ x: 2, y: 1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: 2 }];
+challenge.state.apples = [];
+challenge.replenishStageTargets();
+assert.equal(challenge.state.apples.length, 0, "targets do not spawn beyond a sealed opening");
+
+const skins = createGameHarness(JSON.parse(stageHarness.storage.get("snake-players"))).api;
+skins.state.players.p1.stageTwo.gold = 10;
+assert.equal(skins.selectStage(2), true);
+assert.equal(skins.chooseSnake("fire"), true);
+assert.equal(skins.updateStageSkin("equip", "fire:score"), false);
+assert.equal(skins.updateStageSkin("buy", "fire:score"), true);
+assert.equal(skins.updateStageSkin("buy", "fire:score"), false);
+assert.equal(skins.updateStageSkin("equip", "fire:score"), true);
+assert.equal(skins.state.players.p1.stageTwo.gold, 6);
+assert.equal(skins.getEffectiveAppleMultiplier(), 1.1);
+assert.equal(skins.newGame(), true);
+assert.equal(skins.updateStageSkin("equip", ""), false);
+skins.finishStageRound(false);
+assert.equal(skins.selectStage(1), true);
+assert.equal(skins.getEffectiveAppleMultiplier(), 1.1);
+skins.state.goldenRunner = { x: 3, y: 3 };
+skins.collectGoldenRunner(0);
+assert.equal(skins.state.score, 366, "the score skin also applies to the first-stage moving golden apple");
+assert.equal(skins.state.best, 366);
+skins.switchPlayer("p2");
+assert.equal(skins.getEffectiveAppleMultiplier(), 1);
+
+const unlockedSave = JSON.parse(stageHarness.storage.get("snake-players"));
+const equipTalent = (id, random = Math.random) => {
+  const harness = createGameHarness(unlockedSave, random).api;
+  harness.state.players.p1.stageTwo.gold = 6;
+  assert.equal(harness.selectStage(2), true);
+  assert.equal(harness.chooseSnake(id), true);
+  assert.equal(harness.updateStageSkin("buy", `${id}:talent`), true);
+  assert.equal(harness.updateStageSkin("equip", `${id}:talent`), true);
+  assert.equal(harness.newGame(), true);
+  return harness;
+};
+const eat = (game, type) => {
+  game.state.apples = [{ x: 1, y: 1, type }];
+  game.collectAppleAt(0, 0);
+};
+const steady = equipTalent("sprout");
+assert.equal(steady.state.talent.safeTurnCharges, 2);
+steady.state.snake.body = [{ x: 25, y: 10 }, { x: 24, y: 10 }, { x: 23, y: 10 }];
+steady.step(0);
+assert.equal(steady.state.talent.safeTurnCharges, 1);
+assert.equal(steady.state.snake.body[0].x, 25);
+assert.equal(steady.state.recovering, true);
+const fiery = equipTalent("fire");
+eat(fiery, "gold");
+eat(fiery, "gold");
+eat(fiery, "gold");
+assert.equal(fiery.state.talent.firePassCharges, 2);
+const waves = equipTalent("ocean");
+assert.equal(waves.state.talent.oceanWrapCharges, 2);
+const berry = equipTalent("berry");
+eat(berry, "slow");
+assert.equal(berry.state.timing.speedEffectUntil, 9000);
+const cloud = equipTalent("cloud");
+eat(cloud, "slow");
+assert.equal(cloud.state.timing.speedEffectUntil, 9000);
+cloud.applyShopItem("slowTime");
+assert.equal(cloud.state.timing.speedEffectUntil, 14880);
+const rainbow = equipTalent("rainbow");
+eat(rainbow, "shrink");
+assert.equal(rainbow.state.score, 28);
+const stars = equipTalent("coin");
+eat(stars, "gold");
+assert.equal(stars.state.coins, 20);
+const candy = equipTalent("candy");
+assert.equal(candy.addCandyPoints(20), 25);
+const flower = equipTalent("flower");
+flower.applyBoardPowerup({ x: 0, y: 0, type: "candy" });
+assert.equal(flower.state.coins, 35);
+const gemstone = equipTalent("gem");
+gemstone.state.phase = "paused";
+gemstone.state.chestChoices = [{ id: "candy", amount: 50 }];
+gemstone.chooseMysteryChestReward("candy");
+assert.equal(gemstone.state.coins, 70);
+const spark = equipTalent("spark");
+spark.state.combo = { count: 2, expireAt: 1 };
+spark.state.best = 20;
+eat(spark, "normal");
+assert.equal(spark.state.score, 24);
+assert.equal(spark.state.best, 24);
+let firstRoll = null;
+let seed = 20261129;
+const harvest = equipTalent("apple", () => {
+  if (firstRoll !== null) {
+    const value = firstRoll;
+    firstRoll = null;
+    return value;
+  }
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+  return seed / 4294967296;
+});
+firstRoll = 0.33;
+eat(harvest, "gold");
+assert.ok(harvest.state.apples.some(apple => !apple.stageTarget && apple.type === "gold"));
 
 console.log("game rule runtime checks passed");

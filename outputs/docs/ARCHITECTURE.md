@@ -1,6 +1,6 @@
 # 架构设计
 
-`snake-game.html` 是一个无构建步骤的单文件桌面网页游戏：HTML、CSS 和 JavaScript 都在同一文件中，图像资源位于 `outputs/assets/`。当前主文件约 5,300 行，代码按注释块分为配置、状态、存档、规则、渲染、UI、循环和输入。
+`snake-game.html` 是静态入口，负责现有规则、界面、渲染、游戏循环和输入，并通过相对路径加载 `stage-two.js`。棋盘与界面图片位于 `outputs/assets/`。
 
 ## 分层
 
@@ -58,6 +58,11 @@ render()
 ## 自动检查
 
 - `work/tests/check-snake-options.mjs`：检查素材、布局约束、关键函数与静态规则。
+- `work/tests/stage-two-rules.mjs`：验证解锁、能量、兑换、地图连通性、奖励、升级和皮肤目录。
 - `work/tests/game-rules.mjs`：在轻量假 DOM 中执行真实游戏脚本，验证玩家锁定、宝箱持久化、计时、自动暂停、蛇天赋等关键路径。
 
 运行方式见 [DEVELOPMENT.md](./DEVELOPMENT.md)。
+
+## 两关的规则边界
+
+关卡选择属于运行时，切换玩家和重新打开页面后回到第一关。第二关的战绩和资产归入同一玩家档案。地图和局内技能使用局内时钟，能量恢复使用现实时间。第二关的胜负和结算走独立入口，继续复用移动、苹果、Canvas 及档案保存。
