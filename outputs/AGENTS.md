@@ -1,5 +1,7 @@
 # AGENTS.md
 
+第二关首版待审数值见[数值草案](../docs/superpowers/specs/2026-11-29-stage-two-balance-draft.md)。
+
 This file provides guidance to Codex (Codex.ai/code) when working with code in this repository.
 
 ## 项目概述
