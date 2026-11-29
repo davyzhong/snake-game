@@ -202,4 +202,27 @@ reopened.switchPlayer("p2");
 assert.equal(reopened.state.players.p2.stageTwo.unlocked, false);
 assert.equal(reopened.state.coins, 99);
 
+const challenge = createGameHarness(JSON.parse(stageHarness.storage.get("snake-players"))).api;
+assert.equal(challenge.selectStage(2), true);
+assert.equal(challenge.newGame(), true, "an old pending chest does not block the second stage");
+assert.equal(challenge.state.powerups.shieldCharges, 0);
+assert.equal(challenge.state.powerups.magnetUntil, 0);
+assert.equal(challenge.state.pendingShopItems.shield, 1);
+assert.equal(challenge.state.players.p1.stageTwo.energy.sprout.value, 80);
+assert.equal(challenge.state.players.p1.stageTwo.energy.fire.value, 100);
+assert.equal(challenge.newGame(), false, "double start cannot spend energy twice");
+assert.equal(challenge.state.players.p1.stageTwo.energy.sprout.value, 80);
+assert.equal(challenge.state.apples.filter(apple => apple.stageTarget).length, 3);
+challenge.state.stageRound.count = 5;
+const targetIndex = challenge.state.apples.findIndex(apple => apple.stageTarget);
+challenge.collectAppleAt(targetIndex, 0);
+assert.equal(challenge.state.phase, "gameover");
+assert.equal(challenge.state.players.p1.stageTwo.gold, 3);
+assert.equal(challenge.state.players.p1.stageTwo.energyApples, 2);
+assert.equal(challenge.state.pendingChest.candy, 42, "stage two leaves the old chest intact");
+assert.equal(challenge.selectStage(1), true);
+assert.equal(challenge.newGame(), false, "the old chest still blocks the first stage");
+challenge.claimRoundChest();
+assert.equal(challenge.state.pendingChest, null);
+
 console.log("game rule runtime checks passed");

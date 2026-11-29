@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const rules = vm.runInNewContext(
+  readFileSync(new URL("../../outputs/stage-two.js", import.meta.url), "utf8") + "\nStageTwo;"
+);
+const read = (value, at, now) => rules.readEnergy({ value, at }, now);
+assert.equal(read(19, 0, 89_999).value, 19);
+assert.equal(read(19, 0, 90_000).value, 20);
+assert.equal(read(19, 0, 90_001).at, 90_000);
+assert.equal(read(0, 0, 1_800_000).value, 20);
+assert.equal(read(19, 1000, 0).at, 1000);
+assert.equal(read(99, 0, 999_999).at, 999_999);
+assert.equal(rules.spendEnergy({ value: 19, at: 0 }, 0), null);
+assert.equal(rules.spendEnergy({ value: 20, at: 0 }, 0).value, 0);
+const profile = rules.unlock(rules.createProfile(), [{ id: "sprout" }, { id: "fire" }], 3, 100, 0);
+assert.equal(rules.feed(profile, "sprout", 0), null);
+profile.energy.sprout = { value: 40, at: 0 };
+profile.energyApples = 1;
+const fed = rules.feed(profile, "sprout", 10);
+assert.equal(fed.energyApples, 0);
+assert.equal(fed.energy.sprout.value, 100);
+assert.equal(fed.energy.fire.at, 0);
+assert.equal(rules.exchange(profile, "gold", 99), null);
+assert.equal(rules.exchange(profile, "gold", 135).candy, 35);
+assert.equal(rules.exchange(profile, "apple", 50).profile.energyApples, 2);
+const first = rules.completeChallenge(profile, "orchard", "sprout", "2026-11-29");
+assert.equal(first.profile.gold, 3);
+assert.equal(first.profile.energyApples, 3);
+assert.equal(first.candy, 30);
+assert.equal(first.firstClear, true);
+const retry = rules.completeChallenge(first.profile, "orchard", "fire", "2026-11-29");
+assert.equal(retry.profile.gold, 3);
+assert.equal(retry.profile.energyApples, 3);
+assert.equal(retry.candy, 20);
+const tomorrow = rules.completeChallenge(retry.profile, "orchard", "apple", "2026-11-30");
+assert.equal(tomorrow.profile.energyApples, 4);
+assert.equal(tomorrow.profile.gold, 5);
+assert.equal(rules.claimAllSnakes(tomorrow.profile, 11, 12), null);
+const milestone = rules.claimAllSnakes(tomorrow.profile, 12, 12);
+assert.equal(milestone.gold, 10);
+assert.equal(milestone.energyApples, 7);
+assert.equal(rules.claimAllSnakes(milestone, 12, 12), null);
+console.log("second stage rule checks passed");
