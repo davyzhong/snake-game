@@ -2105,6 +2105,11 @@
           <canvas id="board" width="1300" height="1300" aria-label="贪吃蛇游戏区域"></canvas>
           <div class="message" id="message">
             <div class="message-card">
+              <nav id="stageMenu" hidden aria-label="关卡选择">
+                <button id="stageOneButton" type="button">第一关 · 经典</button>
+                <button id="stageTwoButton" type="button">第二关 · 地图挑战</button>
+                <span id="stageUnlockStatus"></span>
+              </nav>
               <strong id="messageTitle">先选一条小蛇</strong>
               <p id="messageText">现在选中：稳稳蛇。按开始后去吃苹果吧！</p>
               <div class="reward-preview" aria-label="本局奖励预览">
@@ -2227,6 +2232,7 @@
     </div>
   </main>
 
+  <script src="stage-two.js"></script>
   <script>
     /* =========================================================================
        贪吃蛇吃苹果 · 阶段0 地基重构
@@ -2634,6 +2640,7 @@
         collection: {},
         pendingShopItems: {},
         pendingChest: null,
+        stageTwo: StageTwo.createProfile(),
         lastSnakeId: "sprout",
         themeId: "orchard",
         createdAt: Date.now()
@@ -2654,6 +2661,8 @@
       const p = state.players[playerId];
       if (!p) return;
       state.activePlayerId = playerId;
+      state.stage = 1;
+      state.selectedMapId = "orchard";
       state.best = p.best;
       state.coins = Number(p.coins || 0);
       state.roundHistory = p.roundHistory;
@@ -2700,8 +2709,67 @@
         if (!player.daily.progress) player.daily.progress = {};
         if (!player.daily.completed) player.daily.completed = {};
         if (!player.collection) player.collection = {};
+        player.stageTwo = StageTwo.normalizeProfile(player.stageTwo);
       });
       applyPlayerToState(state.activePlayerId);
+    }
+
+    function getStageProfile() {
+      return state.players[state.activePlayerId].stageTwo;
+    }
+
+    function getQualifiedSnakeCount() {
+      return StageTwo.countQualified(CONFIG.snakeTypes, state.progress, getSnakeLevel);
+    }
+
+    function writeStageProfile(nextProfile, candy = state.coins) {
+      const player = state.players[state.activePlayerId];
+      const previousProfile = player.stageTwo;
+      const previousCandy = player.coins;
+      player.stageTwo = nextProfile;
+      player.coins = candy;
+      try {
+        savePlayers();
+      } catch {
+        player.stageTwo = previousProfile;
+        player.coins = previousCandy;
+        return false;
+      }
+      state.coins = candy;
+      return true;
+    }
+
+    function unlockStageTwo() {
+      if (!globalThis.__SNAKE_TEST__ || isRoundLocked()) return false;
+      const unlocked = StageTwo.unlock(getStageProfile(), CONFIG.snakeTypes,
+        getQualifiedSnakeCount(), state.coins, Date.now());
+      if (!unlocked || !writeStageProfile(unlocked, state.coins - StageTwo.unlockCost)) return false;
+      renderStageMenu();
+      syncHud();
+      return true;
+    }
+
+    function selectStage(stage) {
+      if (isRoundLocked() || (stage !== 1 && stage !== 2)) return false;
+      if (stage === 2 && (!globalThis.__SNAKE_TEST__ || !getStageProfile().unlocked)) return false;
+      state.stage = stage;
+      renderStageMenu();
+      return true;
+    }
+
+    function renderStageMenu() {
+      const menu = document.querySelector("#stageMenu");
+      menu.hidden = !globalThis.__SNAKE_TEST__ || isRoundLocked();
+      if (menu.hidden) return;
+      const unlocked = getStageProfile().unlocked;
+      const qualified = getQualifiedSnakeCount();
+      const button = document.querySelector("#stageTwoButton");
+      button.textContent = unlocked ? "第二关 · 地图挑战" : "花 100 糖豆解锁第二关";
+      button.disabled = !unlocked && (qualified < StageTwo.unlockCount || state.coins < StageTwo.unlockCost);
+      button.setAttribute("aria-pressed", String(state.stage === 2));
+      document.querySelector("#stageOneButton").setAttribute("aria-pressed", String(state.stage === 1));
+      document.querySelector("#stageUnlockStatus").textContent = unlocked
+        ? "" : `15 级小蛇 ${qualified}/${StageTwo.unlockCount}`;
     }
 
     /* ---- 单字段保存：写回当前激活玩家并整体落盘 ---- */
@@ -4705,6 +4773,7 @@
        UI 同步：把 state 投影到 DOM
        ========================================================================= */
     function syncHud() {
+      if (globalThis.__SNAKE_TEST__) renderStageMenu();
       const metrics = `${state.score}|${state.best}|${state.roundHistory.length}|${state.coins}`;
       if (hudSnapshot.metrics !== metrics) {
         hudSnapshot.metrics = metrics;
@@ -5210,6 +5279,10 @@
       }
     });
 
+    document.querySelector("#stageOneButton").addEventListener("click", () => selectStage(1));
+    document.querySelector("#stageTwoButton").addEventListener("click", () => {
+      if (getStageProfile().unlocked || unlockStageTwo()) selectStage(2);
+    });
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     els.controls.forEach(button => {
@@ -5339,6 +5412,8 @@
         CONFIG,
         state,
         newDefaultPlayer,
+        unlockStageTwo,
+        selectStage,
         applyPlayerToState,
         switchPlayer,
         chooseSnake,

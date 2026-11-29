@@ -25,7 +25,7 @@ class FakeElement {
   querySelectorAll() { return []; }
 }
 
-function createGameHarness() {
+function createGameHarness(savedPlayers) {
   const html = readFileSync(new URL("../../outputs/snake-game.html", import.meta.url), "utf8");
   const script = html.match(/<script>([\s\S]*)<\/script>/)?.[1];
   assert.ok(script, "game script should be present");
@@ -52,6 +52,7 @@ function createGameHarness() {
 
   let clock = 0;
   const storage = new Map();
+  if (savedPlayers) storage.set("snake-players", JSON.stringify(savedPlayers));
   const document = {
     body: new FakeElement(),
     visibilityState: "visible",
@@ -99,6 +100,8 @@ function createGameHarness() {
   };
   context.globalThis = context;
   vm.createContext(context);
+  const stageScript = readFileSync(new URL("../../outputs/stage-two.js", import.meta.url), "utf8");
+  vm.runInContext(stageScript, context, { filename: "stage-two.js" });
   vm.runInContext(script, context, { filename: "snake-game.html" });
   return { api: context.__snakeTestApi, document, storage, setClock: value => { clock = value; } };
 }
@@ -164,5 +167,39 @@ assert.equal(api.state.talent.oceanWrapCharges, 0, "ocean wrap is consumed after
 api.state.selectedSnakeType = api.CONFIG.snakeTypes.find(type => type.id === "candy");
 api.state.coins = 0;
 assert.equal(api.addCandyPoints(20), 24, "candy snake receives its 20 percent candy bonus");
+
+const legacyChest = { id: 9, candy: 42, score: 100, claimed: false };
+const oldPlayer = id => ({
+  id, name: id, avatar: "🐍", best: 120, coins: 99, roundHistory: [],
+  progress: { sprout: 10400, apple: 10400, fire: 10399 },
+  pendingShopItems: { shield: 1 }, pendingChest: legacyChest
+});
+const oldSave = { version: 1, activeId: "p1", players: { p1: oldPlayer("p1"), p2: oldPlayer("p2") } };
+const stageHarness = createGameHarness(oldSave);
+const stage = stageHarness.api;
+assert.equal(stage.state.players.p1.stageTwo.unlocked, false, "an old save starts in the first stage");
+assert.equal(stage.state.stage, 1);
+assert.equal(stage.state.pendingChest.candy, 42);
+assert.equal(stage.state.pendingShopItems.shield, 1);
+stage.state.coins = 100;
+assert.equal(stage.unlockStageTwo(), false, "two qualified snakes are insufficient");
+stage.state.progress.fire = 10400;
+stage.state.coins = 99;
+assert.equal(stage.unlockStageTwo(), false, "99 candies are insufficient");
+stage.state.coins = 100;
+assert.equal(stage.unlockStageTwo(), true);
+assert.equal(stage.state.coins, 0);
+assert.equal(stage.state.players.p1.stageTwo.maps.orchard.owned, true);
+assert.equal(stage.unlockStageTwo(), false);
+const reopened = createGameHarness(JSON.parse(stageHarness.storage.get("snake-players"))).api;
+assert.equal(reopened.state.players.p1.stageTwo.unlocked, true);
+assert.equal(reopened.state.coins, 0);
+assert.equal(reopened.state.progress.fire, 10400);
+assert.equal(reopened.state.pendingChest.candy, 42);
+assert.equal(reopened.state.pendingShopItems.shield, 1);
+assert.equal(reopened.unlockStageTwo(), false);
+reopened.switchPlayer("p2");
+assert.equal(reopened.state.players.p2.stageTwo.unlocked, false);
+assert.equal(reopened.state.coins, 99);
 
 console.log("game rule runtime checks passed");
