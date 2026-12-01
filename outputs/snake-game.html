@@ -1982,7 +1982,10 @@
     #stageLobby label { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
     #stageLobby select { min-width: 0; max-width: 100%; }
     .stage-actions { display: flex; flex-wrap: wrap; gap: 5px; }
-    #stageHud { text-align: center; color: #442b14; background: #fff1b7; padding: 5px; }
+    .board-shop-list[hidden] { display: none; }
+    #stageHud:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+    #stageHud { text-align: center; color: #fff1b7; padding: 3px; }
+    #stageChallengeStatus { width: 100%; }
     .message-card:has(#stageLobby:not([hidden])), .message-card:has(#stageSkinShop[open]:not([hidden])) {
       max-height: 100%; overflow: auto;
     }
@@ -1996,6 +1999,8 @@
       background-size: 400% 600%; background-repeat: no-repeat;
     }
     .message-card:has(#stageLobby:not([hidden])) .reward-preview { display: none; }
+    #stoneMazePreview { width: min(100%, 148px); height: auto; justify-self: center; border-radius: 8px; }
+    #stoneMazeLegend { color: #573517; font-size: 0.85em; }
   </style>
 </head>
 <body>
@@ -2123,13 +2128,6 @@
       </div>
 
       <div class="board-stack">
-        <div id="stageHud" hidden aria-label="第二关局内状态">
-          <span id="stageChallengeStatus"></span>
-          <button type="button" id="stageUseMagnet">磁铁 [1]</button>
-          <button type="button" id="stageUseShield">护盾 [2]</button>
-          <button type="button" id="stagePause">暂停</button>
-          <button type="button" id="stageExit">退出本局</button>
-        </div>
         <section class="board-wrap">
           <span class="board-corner board-corner-nw" aria-hidden="true"></span>
           <span class="board-corner board-corner-ne" aria-hidden="true"></span>
@@ -2146,6 +2144,8 @@
               <section id="stageLobby" hidden aria-label="第二关备战">
                 <label>地图 <select id="stageMap"><option value="orchard">丰收果园</option></select></label>
                 <span id="stageObjective"></span>
+                <canvas id="stoneMazePreview" width="260" height="260" hidden aria-label="石墙迷宫布局，蓝色外圈始终通行，三把钥匙和同号捷径门相连，右上角为出口"></canvas>
+                <span id="stoneMazeLegend" hidden>蓝色外圈始终通行 · 钥匙与同号门配对 · ◆ 出口</span>
                 <span id="stageResources"></span>
                 <div class="stage-actions">
                   <button type="button" id="stageBuyMap" hidden>购买地图</button>
@@ -2206,6 +2206,13 @@
           </div>
         </section>
         <section class="board-shop" aria-label="局内功能工具栏">
+          <div id="stageHud" hidden aria-label="第二关局内状态">
+            <span id="stageChallengeStatus"></span>
+            <button type="button" id="stageUseMagnet">磁铁 [1]</button>
+            <button type="button" id="stageUseShield">护盾 [2]</button>
+            <button type="button" id="stagePause">暂停</button>
+            <button type="button" id="stageExit">退出本局</button>
+          </div>
           <div class="board-shop-list" id="boardShopList"></div>
         </section>
       </div>
@@ -2851,7 +2858,11 @@
         const seconds = Math.max(0, Math.ceil((round.map.time - getGameNow()) / 1000));
         const label = document.querySelector("#stageChallengeStatus");
         const recovery = state.recovering ? " · 请选择安全方向" : "";
-        const value = `${round.map.name} · 目标 ${round.count}/${round.map.goal} · 剩余 ${seconds} 秒${recovery}`;
+        const objective = round.maze
+          ? `钥匙 ${round.maze.collected.size}/3 · ${round.maze.collected.size === 3 ? "出口已开" : "出口未开"}`
+          : `目标 ${round.count}/${round.map.goal}`;
+        const doors = round.maze?.pending.size ? " · 有门待关闭" : "";
+        const value = `${round.map.name} · ${objective}${doors} · 剩余 ${seconds} 秒${recovery}`;
         if (label.textContent !== value) label.textContent = value;
       }
       if (!lobby.hidden) renderStageLobby();
@@ -2933,6 +2944,15 @@
       if (resources.textContent !== value) resources.textContent = value;
       const objective = document.querySelector("#stageObjective");
       const map = StageTwo.maps[state.selectedMapId];
+      const preview = document.querySelector("#stoneMazePreview");
+      const showPreview = state.selectedMapId === "stone";
+      preview.hidden = !showPreview;
+      document.querySelector("#stoneMazeLegend").hidden = !showPreview;
+      if (showPreview && !preview.dataset.ready) {
+        drawStoneMaze(preview.getContext("2d"), preview.width / CONFIG.cells,
+          StageTwo.mapObstacles("stone"), StageTwo.createStoneMaze());
+        preview.dataset.ready = "true";
+      }
       const ownsMap = Boolean(profile.maps[state.selectedMapId]?.owned);
       const mapSelect = document.querySelector("#stageMap");
       if (mapSelect.value !== state.selectedMapId) mapSelect.value = state.selectedMapId;
@@ -3077,6 +3097,10 @@
         readyAt: { magnet: 0, shield: 0 }, shieldUntil: 0
       };
       state.obstacles = StageTwo.mapObstacles(state.selectedMapId);
+      if (state.selectedMapId === "stone") {
+        state.stageRound.maze = StageTwo.createStoneMaze();
+        state.snake.body = StageTwo.stoneMaze.spawn.map(cell => ({ ...cell }));
+      }
       state.roundMission = null;
       state.roundEvent = null;
       state.roundMap = null;
@@ -3104,7 +3128,9 @@
     }
 
     function isStoneCell({ x, y }) {
-      return state.obstacles.some(cell => cell.x === x && cell.y === y);
+      const maze = state.stageRound?.maze;
+      return state.obstacles.some(cell => cell.x === x && cell.y === y) ||
+        Boolean(maze && StageTwo.isMazeGateClosed(maze, { x, y }));
     }
 
     function isSafeDirection(direction) {
@@ -3585,7 +3611,9 @@
       const byGolden = state.goldenRunner && state.goldenRunner.x === x && state.goldenRunner.y === y;
       const byChest = state.mysteryChest && state.mysteryChest.x === x && state.mysteryChest.y === y;
       const byBoss = state.boss && state.boss.x === x && state.boss.y === y;
-      return bySnake || byApple || byBoardPowerup || byObstacle || byGolden || byChest || byBoss;
+      const maze = state.stageRound?.maze;
+      return bySnake || byApple || byBoardPowerup || byObstacle || byGolden || byChest || byBoss ||
+        Boolean(maze && StageTwo.isMazeCellReserved(maze, { x, y }));
     }
 
     function findFreeCell() {
@@ -3913,6 +3941,21 @@
       for (let i = 0; i < amount && state.snake.body.length > minimumLength; i += 1) {
         state.snake.body.pop();
       }
+      refreshMazeGates();
+    }
+
+    function refreshMazeGates() {
+      const maze = state.stageRound?.maze;
+      if (maze) StageTwo.closeEmptyMazeGates(maze, state.snake.body);
+    }
+
+    function visitMazeLanding(head) {
+      const maze = state.stageRound?.maze;
+      if (!maze) return;
+      const previousGate = maze.openGate;
+      const won = StageTwo.visitStoneMaze(maze, head, state.snake.body);
+      if (maze.openGate !== previousGate) maze.changedAt = performance.now();
+      if (won) finishStageRound(true);
     }
 
     function collectGoldenRunner(now) {
@@ -4049,10 +4092,11 @@
           holdForSafeDirection();
           return;
         }
-        if (hitSelf && state.selectedSnakeType.id === "fire" && state.talent.firePassCharges > 0) {
+        if (hitSelf && !hitObstacle && state.selectedSnakeType.id === "fire" && state.talent.firePassCharges > 0) {
           state.talent.firePassCharges -= 1;
           state.snake.body.unshift(newHead);
           state.snake.body.pop();
+          visitMazeLanding(newHead);
           state.effects.push({ kind: "floatText", x: newHead.x * CELL_SIZE, y: newHead.y * CELL_SIZE, text: "火焰穿行!", bornAt: now, life: 900 });
           return;
         }
@@ -4091,6 +4135,7 @@
       } else {
         state.snake.body.pop();
       }
+      visitMazeLanding(newHead);
     }
 
     /* ---- 游戏阶段控制 ---- */
@@ -4234,8 +4279,12 @@
     }
 
     function render() {
-      drawBackground();
-      drawStageObstacles();
+      if (state.stageRound?.maze) {
+        drawStoneMaze(els.ctx, CELL_SIZE, state.obstacles, state.stageRound.maze, true);
+      } else {
+        drawBackground();
+        drawStageObstacles();
+      }
       state.apples.forEach(drawTargetHint);
       state.boardPowerups.forEach(drawBoardPowerupHint);
       state.apples.forEach(drawApple);
@@ -4245,7 +4294,79 @@
       state.boardPowerups.forEach(drawBoardPowerup);
       state.boardPowerups.forEach(drawPowerupLabel);
       drawSnakeBody();
+      drawPendingMazeGates();
       drawEffects();
+    }
+
+    function drawPendingMazeGates() {
+      const maze = state.stageRound?.maze;
+      if (!maze?.pending.size) return;
+      const { ctx } = els;
+      ctx.save();
+      ctx.strokeStyle = "#fff1b7";
+      ctx.fillStyle = "#fff1b7";
+      ctx.lineWidth = CELL_SIZE * 0.06;
+      ctx.font = `bold ${CELL_SIZE * 0.28}px system-ui`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      for (const index of maze.pending) {
+        const { x, y } = cellRect(StageTwo.stoneMaze.gates[index]);
+        const inset = CELL_SIZE * 0.045;
+        ctx.strokeRect(x + inset, y + inset, CELL_SIZE - 2 * inset, CELL_SIZE - 2 * inset);
+        ctx.fillText("!", x + 2 * inset, y + inset);
+      }
+      ctx.restore();
+    }
+
+    function drawStoneMaze(ctx, size, walls, maze, animate = false) {
+      const { gates, keys, exit, spawn } = StageTwo.stoneMaze;
+      const palette = ["#bde9ff", "#ffc876", "#79e1c0", "#f8a1dc"];
+      ctx.save();
+      const board = size * CONFIG.cells;
+      const tile = ({ x, y }, color, inset = 0) => {
+        ctx.fillStyle = color;
+        ctx.fillRect((x + inset) * size, (y + inset) * size, size * (1 - 2 * inset), size * (1 - 2 * inset));
+      };
+      const mark = ({ x, y }, text, color) => {
+        ctx.fillStyle = color;
+        ctx.font = `bold ${Math.round(size * 0.76)}px system-ui`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, (x + 0.5) * size, (y + 0.53) * size);
+      };
+      ctx.fillStyle = "#302923";
+      ctx.fillRect(0, 0, board, board);
+      ctx.fillStyle = "#233f49";
+      ctx.fillRect(0, 0, board, 3 * size);
+      ctx.fillRect(0, 23 * size, board, 3 * size);
+      ctx.fillRect(0, 3 * size, 2 * size, 20 * size);
+      ctx.fillRect(24 * size, 3 * size, 2 * size, 20 * size);
+      for (const [index, wall] of walls.entries()) {
+        tile(wall, index % 2 ? "#796554" : "#91755e", 0.035);
+      }
+      const transient = animate && maze.changedAt !== undefined &&
+        performance.now() - maze.changedAt < 320 && !document.body.classList.contains("motion-reduced");
+      for (const [index, gate] of gates.entries()) {
+        const open = index === maze.openGate;
+        const pending = maze.pending.has(index);
+        tile(gate, palette[index], transient && open ? 0 : 0.04);
+        if (open || pending) tile(gate, pending ? "#775025" : "#283c36", open ? 0.18 : 0.14);
+        mark(gate, pending ? "!" : index === 0 ? "·" : String(index), open || pending ? palette[index] : "#27231e");
+      }
+      for (const [index, key] of keys.entries()) {
+        if (maze.collected.has(index)) continue;
+        ctx.fillStyle = palette[index + 1];
+        ctx.fillRect((key.x + 0.47) * size, (key.y + 0.04) * size, size * 0.09, size * 0.22);
+        ctx.beginPath();
+        ctx.arc((key.x + 0.5) * size, (key.y + 0.53) * size, size * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+        mark(key, String(index + 1), "#27231e");
+      }
+      const unlocked = maze.collected.size === keys.length;
+      tile(exit, unlocked ? "#f8ed88" : "#858683", 0.05);
+      mark(exit, "◆", "#24231f");
+      if (!animate) mark(spawn[0], "▶", "#bde9ff");
+      ctx.restore();
     }
 
     function drawStageObstacles() {
@@ -5967,6 +6088,8 @@
         activateStageSkill,
         moveStageTarget,
         replenishStageTargets,
+        stoneMazeLayout: StageTwo.stoneMaze,
+        isStoneCell,
         updateStageSkin,
         getEffectiveAppleMultiplier,
         applyBoardPowerup,

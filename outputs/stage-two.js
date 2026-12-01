@@ -13,8 +13,8 @@ const StageTwo = (() => {
       objective: "90 秒内吃到 6 个目标金苹果", first: [3, 1, 30], repeat: 20
     },
     stone: {
-      name: "石墙迷宫", price: 3, themeId: "orchard", time: 120_000, goal: 8, targets: 3,
-      objective: "120 秒内绕过固定石墙，吃到 8 个标记果实", first: [4, 1, 45], repeat: 30
+      name: "石墙迷宫", price: 3, themeId: "orchard", time: 120_000, goal: 3, targets: 0,
+      objective: "120 秒内收齐三颗钥匙果，再抵达出口", first: [4, 1, 45], repeat: 30
     },
     moon: {
       name: "月夜追果", price: 4, themeId: "moonlit", time: 90_000, goal: 4, targets: 1, moveEvery: 2_000,
@@ -36,15 +36,52 @@ const StageTwo = (() => {
   };
   const skillCosts = { 2: { candy: 200, gold: 2 }, 3: { candy: 400, gold: 4 } };
 
+  const stoneMaze = {
+    spawn: [{ x: 4, y: 13 }, { x: 3, y: 13 }, { x: 2, y: 13 }],
+    gates: [{ x: 7, y: 7 }, { x: 7, y: 11 }, { x: 13, y: 15 }, { x: 19, y: 19 }],
+    keys: [{ x: 10, y: 8 }, { x: 16, y: 16 }, { x: 22, y: 19 }],
+    exit: { x: 23, y: 6 }
+  };
+
+  function sameCell(a, b) {
+    return a.x === b.x && a.y === b.y;
+  }
+
   function mapObstacles(mapId) {
     if (mapId !== "stone") return [];
-    const walls = [
-      { x: 8, gaps: [4, 5, 12, 13, 20, 21] },
-      { x: 17, gaps: [7, 8, 16, 17, 22, 23] }
-    ];
-    return walls.flatMap(({ x, gaps }) =>
-      Array.from({ length: 26 }, (_, y) => ({ x, y })).filter(({ y }) => !gaps.includes(y))
-    );
+    return [7, 13, 19].flatMap(x => Array.from({ length: 20 }, (_, row) => ({ x, y: row + 3 })))
+      .filter(cell => !stoneMaze.gates.some(gate => sameCell(cell, gate)));
+  }
+
+  function createStoneMaze() {
+    return { openGate: 0, pending: new Set(), collected: new Set() };
+  }
+
+  function closeEmptyMazeGates(maze, body) {
+    for (const index of maze.pending) {
+      if (!body.some(part => sameCell(part, stoneMaze.gates[index]))) maze.pending.delete(index);
+    }
+  }
+
+  function visitStoneMaze(maze, head, body) {
+    const index = stoneMaze.keys.findIndex(cell => sameCell(cell, head));
+    if (index >= 0 && !maze.collected.has(index)) {
+      maze.collected.add(index);
+      maze.pending.add(maze.openGate);
+      maze.openGate = index + 1;
+    }
+    closeEmptyMazeGates(maze, body);
+    return maze.collected.size === stoneMaze.keys.length && sameCell(head, stoneMaze.exit);
+  }
+
+  function isMazeGateClosed(maze, cell) {
+    const index = stoneMaze.gates.findIndex(gate => sameCell(cell, gate));
+    return index >= 0 && maze.openGate !== index && !maze.pending.has(index);
+  }
+
+  function isMazeCellReserved(maze, cell) {
+    return sameCell(cell, stoneMaze.exit) || stoneMaze.gates.some(gate => sameCell(gate, cell)) ||
+      stoneMaze.keys.some((key, index) => !maze.collected.has(index) && sameCell(key, cell));
   }
 
   function buyMap(profile, mapId) {
@@ -236,6 +273,6 @@ const StageTwo = (() => {
   return {
     unlockCost, unlockLevel, unlockCount, energyCost, maps, createProfile, normalizeProfile,
     countQualified, unlock, readEnergy, spendEnergy, feed, exchange, completeChallenge, claimAllSnakes,
-    mapObstacles, buyMap, skills, skillCosts, upgradeSkill, skinsForSnake, buySkin, equipSkin, equippedSkin
+    mapObstacles, stoneMaze, createStoneMaze, visitStoneMaze, closeEmptyMazeGates, isMazeGateClosed, isMazeCellReserved, buyMap, skills, skillCosts, upgradeSkill, skinsForSnake, buySkin, equipSkin, equippedSkin
   };
 })();

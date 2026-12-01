@@ -53,7 +53,7 @@ const moon = rules.buyMap(stoneClear.profile, "moon");
 assert.equal(moon.maps.moon.owned, true);
 const walls = rules.mapObstacles("stone");
 const excluded = new Set(walls.map(({ x, y }) => `${x},${y}`));
-const starting = [[15, 15]];
+const starting = [[4, 13]];
 const found = new Set(starting.map(cell => cell.join(",")));
 for (let index = 0; index < starting.length; index++) {
   const [x, y] = starting[index];
@@ -100,4 +100,26 @@ assert.deepEqual(Object.fromEntries(snakeIds.map(id => {
   goldenCandy: 20, rainbowScore: 20, flowerCandy: 15, cloudDurationMultiplier: 1.2,
   gemCandy: 20, candyMultiplier: 1.25, oceanWrapCharges: 2, firePassMax: 2
 });
+const maze = rules.createStoneMaze();
+const layout = rules.stoneMaze;
+assert.equal(maze.openGate, 0);
+assert.equal(rules.visitStoneMaze(maze, layout.exit, []), false);
+assert.equal(rules.visitStoneMaze(maze, layout.keys[1], [layout.gates[0]]), false);
+assert.equal(maze.openGate, 2);
+assert.deepEqual([...maze.pending], [0]);
+assert.equal(rules.visitStoneMaze(maze, layout.keys[1], [layout.gates[0]]), false);
+assert.deepEqual([...maze.collected], [1]);
+assert.equal(rules.visitStoneMaze(maze, layout.keys[0], [layout.gates[0], layout.gates[2]]), false);
+assert.deepEqual([...maze.pending], [0, 2]);
+rules.closeEmptyMazeGates(maze, [layout.gates[2]]);
+assert.deepEqual([...maze.pending], [2]);
+rules.closeEmptyMazeGates(maze, []);
+assert.deepEqual([...maze.pending], []);
+assert.equal(rules.isMazeGateClosed(maze, layout.gates[0]), true);
+assert.equal(rules.isMazeGateClosed(maze, layout.gates[1]), false);
+assert.equal(rules.isMazeCellReserved(maze, layout.keys[0]), false);
+assert.equal(rules.isMazeCellReserved(maze, layout.keys[2]), true);
+assert.equal(rules.visitStoneMaze(maze, layout.keys[2], []), false);
+assert.equal(rules.visitStoneMaze(maze, layout.exit, []), true);
+
 console.log("second stage rule checks passed");
