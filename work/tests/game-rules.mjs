@@ -45,6 +45,9 @@ function createGameHarness(savedPlayers, random = Math.random) {
     button.dataset.dir = dir;
     return button;
   });
+  get("#stoneMazePreview").getContext = () => ({
+    save() {}, restore() {}, fillRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}
+  });
   const canvas = get("#board");
   canvas.width = 1300;
   canvas.height = 1300;
@@ -230,15 +233,18 @@ assert.equal(challenge.selectStageMap("stone"), true);
 assert.equal(challenge.newGame(), false, "unowned maps cannot start");
 assert.equal(challenge.updateStageLobby("map", "stone"), true);
 assert.equal(challenge.newGame(), true);
-assert.ok(challenge.state.obstacles.some(cell => cell.x === 17 && cell.y === 15));
+assert.ok(challenge.state.obstacles.some(cell => cell.x === 19 && cell.y === 15));
+assert.equal(challenge.state.snake.body[0].x, 4);
+assert.equal(challenge.state.apples.some(apple => apple.stageTarget), false);
+assert.equal(challenge.state.stageRound.maze.openGate, 0);
 assert.equal(challenge.activateStageSkill("magnet"), true);
 assert.equal(challenge.activateStageSkill("shield"), true);
 assert.equal(challenge.activateStageSkill("magnet"), false);
-challenge.state.snake.body = [{ x: 16, y: 15 }, { x: 15, y: 15 }, { x: 14, y: 15 }];
+challenge.state.snake.body = [{ x: 18, y: 15 }, { x: 17, y: 15 }, { x: 16, y: 15 }];
 challenge.state.snake.direction = { x: 1, y: 0 };
 challenge.state.snake.nextDirection = { x: 1, y: 0 };
 challenge.step(0);
-assert.equal(challenge.state.snake.body[0].x, 16, "a shield does not move the snake through stone");
+assert.equal(challenge.state.snake.body[0].x, 18, "a shield does not move the snake through stone");
 assert.equal(challenge.state.recovering, true);
 assert.equal(challenge.state.stageRound.shieldUntil, 0);
 challenge.setDirection("up");
@@ -369,5 +375,111 @@ const harvest = equipTalent("apple", () => {
 firstRoll = 0.33;
 eat(harvest, "gold");
 assert.ok(harvest.state.apples.some(apple => !apple.stageTarget && apple.type === "gold"));
+
+const permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+const directions = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const matches = (a, b) => a.x === b.x && a.y === b.y;
+function routeTo(game, target, blocked, allowShortcut) {
+  const initial = game.state.snake.body;
+  const first = { body: initial, moves: [] };
+  const frontier = [first];
+  const visited = new Set([JSON.stringify(initial)]);
+  for (let i = 0; i < frontier.length; i++) {
+    const { body, moves } = frontier[i];
+    if (matches(body[0], target)) return moves;
+    for (const [direction, [x, y]] of Object.entries(directions)) {
+      const head = { x: body[0].x + x, y: body[0].y + y };
+      if (head.x < 0 || head.y < 0 || head.x >= 26 || head.y >= 26 || game.isStoneCell(head) ||
+          blocked.some(cell => matches(cell, head)) || body.some(cell => matches(cell, head)) ||
+          (!allowShortcut && game.stoneMazeLayout.gates.some(cell => matches(cell, head)))) continue;
+      const next = [head, ...body.slice(0, -1)];
+      const key = JSON.stringify(next);
+      if (visited.has(key)) continue;
+      visited.add(key);
+      frontier.push({ body: next, moves: [...moves, direction] });
+    }
+  }
+  assert.fail("a route to the next objective must exist");
+}
+
+function runMaze(order, allowShortcut, alreadyCleared = false) {
+  const saved = JSON.parse(stageHarness.storage.get("snake-players"));
+  saved.players.p1.stageTwo.maps.stone = { owned: true, cleared: alreadyCleared };
+  const game = createGameHarness(saved).api;
+  game.selectStage(2);
+  game.selectStageMap("stone");
+  assert.equal(game.newGame(), true);
+  const { keys, exit, gates } = game.stoneMazeLayout;
+  for (const object of [...game.state.apples, ...game.state.boardPowerups]) {
+    assert.ok(![...keys, ...gates, exit].some(cell => matches(cell, object)));
+  }
+  let steps = 0;
+  for (let index = 0; index <= order.length; index++) {
+    const key = order[index];
+    const blocked = order.slice(index + 1).map(id => keys[id]);
+    for (const direction of routeTo(game, keys[key] || exit, blocked, allowShortcut)) {
+      // Isolate the actual movement and gate logic from ordinary food growth in this fixture.
+      game.state.apples = [];
+      game.state.boardPowerups = [];
+      game.setDirection(direction);
+      game.advanceGameClock(game.state.timing.tickMs);
+      game.step(steps++);
+    }
+    assert.equal(game.state.stageRound.maze.collected.size, Math.min(3, index + 1));
+    if (index < 3) assert.equal(game.state.phase, "playing", "collecting keys alone is insufficient");
+  }
+  assert.equal(game.state.phase, "gameover");
+  assert.equal(game.state.players.p1.stageTwo.maps.stone.cleared, true);
+  assert.equal(game.state.players.p1.stageTwo.gold, alreadyCleared ? 0 : 4);
+  assert.equal(game.state.coins, alreadyCleared ? 30 : 45);
+  assert.equal(game.finishStageRound(true), false);
+  assert.ok(game.getGameNow() < 120000);
+  return steps;
+}
+let helpfulShortcuts = 0;
+for (const order of permutations) {
+  const outside = runMaze(order, false);
+  const withShortcuts = runMaze(order, true);
+  if (withShortcuts < outside) helpfulShortcuts++;
+}
+assert.ok(helpfulShortcuts >= 4, "at least four routes can benefit from the shortcut");
+runMaze(permutations[0], true, true);
+
+const edgeSave = JSON.parse(stageHarness.storage.get("snake-players"));
+edgeSave.players.p1.stageTwo.maps.stone = { owned: true, cleared: false };
+const mazeEdge = createGameHarness(edgeSave).api;
+mazeEdge.selectStage(2);
+mazeEdge.chooseSnake("fire");
+mazeEdge.selectStageMap("stone");
+mazeEdge.newGame();
+const switchedMaze = mazeEdge.state.stageRound.maze;
+const exits = mazeEdge.stoneMazeLayout.exit;
+mazeEdge.state.apples = [];
+mazeEdge.state.boardPowerups = [];
+mazeEdge.state.snake.body = [{ x: 22, y: 6 }, { x: 22, y: 7 }, { x: 21, y: 7 }];
+mazeEdge.step(0);
+assert.equal(mazeEdge.state.phase, "playing", "a locked exit is a normal passable tile");
+for (const id of [0, 1, 2]) switchedMaze.collected.add(id);
+mazeEdge.state.snake.body = [{ x: 22, y: 6 }, { x: 22, y: 7 }, exits, mazeEdge.stoneMazeLayout.gates[0]];
+switchedMaze.openGate = 3;
+switchedMaze.pending.add(0);
+mazeEdge.state.talent.firePassCharges = 1;
+mazeEdge.step(1);
+assert.equal(mazeEdge.isStoneCell(mazeEdge.stoneMazeLayout.gates[0]), true, "the door closes when the fire pass moves its tail away");
+assert.equal(mazeEdge.state.phase, "gameover", "a legal fire pass can land on an unlocked exit");
+assert.equal(mazeEdge.newGame(), true, "the maze can be restarted");
+assert.equal(mazeEdge.state.stageRound.maze.collected.size, 0);
+assert.equal(mazeEdge.state.stageRound.maze.openGate, 0);
+const magnetMaze = mazeEdge.state.stageRound.maze;
+magnetMaze.openGate = 1;
+magnetMaze.pending.add(0);
+mazeEdge.state.snake.body = [{ x: 6, y: 6 }, { x: 6, y: 7 }, { x: 6, y: 8 }, mazeEdge.stoneMazeLayout.gates[0]];
+mazeEdge.state.apples = [{ x: 5, y: 6, type: "shrink" }];
+mazeEdge.state.boardPowerups = [];
+mazeEdge.activateStageSkill("magnet");
+mazeEdge.activateStageSkill("shield");
+mazeEdge.step(2);
+assert.equal(mazeEdge.state.recovering, true, "magnet pickup can be followed by a shield recovery");
+assert.equal(mazeEdge.isStoneCell(mazeEdge.stoneMazeLayout.gates[0]), true, "shrinking also closes an empty pending gate");
 
 console.log("game rule runtime checks passed");
