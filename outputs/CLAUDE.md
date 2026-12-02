@@ -2,6 +2,7 @@
 
 第二关首版见[已确认数值基线](../docs/superpowers/specs/2026-11-29-stage-two-balance-draft.md)和[实施计划](../docs/superpowers/plans/2026-11-29-stage-two-implementation.md)。
 石墙迷宫重做见[实施计划](../docs/superpowers/plans/2026-12-01-stone-maze-implementation.md)。
+月夜追果重做见[实施计划](../docs/superpowers/plans/2026-12-02-moon-chase-implementation.md)。
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
