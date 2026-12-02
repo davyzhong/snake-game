@@ -2861,9 +2861,12 @@
         const seconds = Math.max(0, Math.ceil((round.map.time - getGameNow()) / 1000));
         const label = document.querySelector("#stageChallengeStatus");
         const recovery = state.recovering ? " · 请选择安全方向" : "";
-        const objective = round.maze
-          ? `钥匙 ${round.maze.collected.size}/3 · ${round.maze.collected.size === 3 ? "出口已开" : "出口未开"}`
-          : `目标 ${round.count}/${round.map.goal}`;
+        let objective = `目标 ${round.count}/${round.map.goal}`;
+        if (round.maze) {
+          objective = `钥匙 ${round.maze.collected.size}/3 · ${round.maze.collected.size === 3 ? "出口已开" : "出口未开"}`;
+        } else if (round.depot) {
+          objective = `携带 ${round.carried} · 已交付 ${round.count}/${round.map.goal}`;
+        }
         const doors = round.maze?.pending.size ? " · 有门待关闭" : "";
         const value = `${round.map.name} · ${objective}${doors} · 剩余 ${seconds} 秒${recovery}`;
         if (label.textContent !== value) label.textContent = value;
@@ -3076,10 +3079,13 @@
         spawnMoonTarget(round);
         return;
       }
+      if (!round.depot) return;
       const current = state.apples.filter(apple => apple.stageTarget).length;
-      if (current >= round.map.targets) return;
-      const candidates = reachableTargetCells();
-      for (let remaining = round.map.targets - current; remaining > 0 && candidates.length; remaining--) {
+      const limit = Math.min(round.map.targets, round.map.goal - round.count - round.carried);
+      if (current >= limit) return;
+      const candidates = reachableTargetCells().filter(({ x, y }) =>
+        Math.abs(x - round.depot.x) + Math.abs(y - round.depot.y) >= round.map.depotMinDistance);
+      for (let remaining = limit - current; remaining > 0 && candidates.length; remaining--) {
         const index = Math.floor(Math.random() * candidates.length);
         const [cell] = candidates.splice(index, 1);
         state.apples.push({ ...cell, type: "gold", stageTarget: true });
@@ -3112,6 +3118,11 @@
         readyAt: { magnet: 0, shield: 0 }, shieldUntil: 0
       };
       state.obstacles = StageTwo.mapObstacles(state.selectedMapId);
+      if (state.selectedMapId === "orchard") {
+        const depotAxis = Math.floor(CONFIG.cells / 2);
+        state.stageRound.depot = { x: depotAxis, y: depotAxis };
+        state.stageRound.carried = 0;
+      }
       if (state.selectedMapId === "stone") {
         state.stageRound.maze = StageTwo.createStoneMaze();
         state.snake.body = StageTwo.stoneMaze.spawn.map(cell => ({ ...cell }));
@@ -3640,7 +3651,7 @@
       const byChest = state.mysteryChest && state.mysteryChest.x === x && state.mysteryChest.y === y;
       const byBoss = state.boss && state.boss.x === x && state.boss.y === y;
       const maze = state.stageRound?.maze;
-      return bySnake || byApple || byBoardPowerup || byObstacle || byGolden || byChest || byBoss ||
+      return isOrchardDepot({ x, y }) || bySnake || byApple || byBoardPowerup || byObstacle || byGolden || byChest || byBoss ||
         Boolean(maze && StageTwo.isMazeCellReserved(maze, { x, y })) ||
         (!allowMoonTrack && state.stageRound?.mapId === "moon" && StageTwo.isMoonTrackCell({ x, y }));
     }
@@ -3804,11 +3815,16 @@
           life: 900
         });
       }
-      if (state.stage === 2 && eatenApple.stageTarget && state.stageRound) {
-        state.stageRound.count += 1;
-        if (state.stageRound.count >= state.stageRound.map.goal) {
-          finishStageRound(true);
-          return true;
+      const round = state.stageRound;
+      if (state.stage === 2 && eatenApple.stageTarget && round) {
+        if (round.depot) {
+          round.carried += 1;
+        } else {
+          round.count += 1;
+          if (round.count >= round.map.goal) {
+            finishStageRound(true);
+            return true;
+          }
         }
       }
       placeApples();
@@ -3967,7 +3983,7 @@
     }
 
     function shrinkSnake(amount) {
-      const minimumLength = 3;
+      const minimumLength = 3 + (state.stageRound?.carried || 0);
       for (let i = 0; i < amount && state.snake.body.length > minimumLength; i += 1) {
         state.snake.body.pop();
       }
@@ -3977,6 +3993,32 @@
     function refreshMazeGates() {
       const maze = state.stageRound?.maze;
       if (maze) StageTwo.closeEmptyMazeGates(maze, state.snake.body);
+    }
+
+    function isOrchardDepot({ x, y }) {
+      const depot = state.stageRound?.depot;
+      return Boolean(depot && depot.x === x && depot.y === y);
+    }
+
+    function visitStageLanding(head) {
+      visitMazeLanding(head);
+      const round = state.stageRound;
+      if (!round?.depot || state.phase !== "playing") return;
+      if (round.carried && isOrchardDepot(head)) {
+        const delivered = round.carried;
+        round.carried = 0;
+        round.count += delivered;
+        shrinkSnake(delivered);
+        if (round.count >= round.map.goal) {
+          finishStageRound(true);
+          return;
+        }
+        const { cx, cy } = cellCenter(head);
+        state.effects.push({ kind: "floatText", x: cx, y: cy, text: `交付 +${delivered}`, bornAt: performance.now(), life: 1000 });
+      }
+      if (round.count + round.carried < round.map.goal && !state.apples.some(apple => apple.stageTarget)) {
+        replenishStageTargets();
+      }
     }
 
     function visitMazeLanding(head) {
@@ -4127,7 +4169,7 @@
           state.talent.firePassCharges -= 1;
           state.snake.body.unshift(newHead);
           state.snake.body.pop();
-          visitMazeLanding(newHead);
+          visitStageLanding(newHead);
           state.effects.push({ kind: "floatText", x: newHead.x * CELL_SIZE, y: newHead.y * CELL_SIZE, text: "火焰穿行!", bornAt: now, life: 900 });
           return;
         }
@@ -4166,7 +4208,7 @@
       } else {
         state.snake.body.pop();
       }
-      visitMazeLanding(newHead);
+      visitStageLanding(newHead);
     }
 
     /* ---- 游戏阶段控制 ---- */
@@ -4315,6 +4357,7 @@
         drawStageObstacles();
       }
       if (state.stageRound?.mapId === "moon") drawMoonTrack(els.ctx, CELL_SIZE);
+      if (state.stageRound?.depot) drawOrchardDepot(state.stageRound);
       state.apples.forEach(drawTargetHint);
       state.boardPowerups.forEach(drawBoardPowerupHint);
       state.apples.forEach(drawApple);
@@ -4324,9 +4367,44 @@
       state.boardPowerups.forEach(drawBoardPowerup);
       state.boardPowerups.forEach(drawPowerupLabel);
       drawSnakeBody();
+      if (state.stageRound?.carried) drawOrchardCargo(state.stageRound.carried);
       drawPendingMazeGates();
       drawEffects();
       if (state.stageRound?.mapId === "moon") drawMoonForecast();
+    }
+
+    function drawOrchardDepot(round) {
+      const { ctx } = els;
+      const { cx, cy } = cellCenter(round.depot);
+      const size = CELL_SIZE * 0.86;
+      ctx.save();
+      ctx.fillStyle = round.carried ? "#ffe290" : "#eed9ac";
+      ctx.strokeStyle = "#4d301e";
+      ctx.lineWidth = CELL_SIZE * 0.065;
+      ctx.fillRect(cx - size / 2, cy - size / 2, size, size);
+      ctx.strokeRect(cx - size / 2, cy - size / 2, size, size);
+      ctx.fillStyle = "#4d301e";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `bold ${CELL_SIZE * 0.66}px system-ui`;
+      ctx.fillText("交", cx, cy);
+      ctx.restore();
+    }
+
+    function drawOrchardCargo(count) {
+      const { ctx } = els;
+      ctx.save();
+      ctx.fillStyle = "#ffd467";
+      ctx.strokeStyle = "#604021";
+      ctx.lineWidth = CELL_SIZE * 0.035;
+      for (const cell of state.snake.body.slice(-count)) {
+        const { cx, cy } = cellCenter(cell);
+        ctx.beginPath();
+        ctx.arc(cx, cy, CELL_SIZE * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     function drawMoonTrack(ctx, size, preview = false) {

@@ -238,10 +238,37 @@ assert.equal(challenge.state.players.p1.stageTwo.energy.fire.value, 100);
 assert.equal(challenge.newGame(), false, "double start cannot spend energy twice");
 assert.equal(challenge.state.players.p1.stageTwo.energy.sprout.value, 80);
 assert.equal(challenge.state.apples.filter(apple => apple.stageTarget).length, 3);
-challenge.state.stageRound.count = 5;
-const targetIndex = challenge.state.apples.findIndex(apple => apple.stageTarget);
-challenge.collectAppleAt(targetIndex, 0);
+function enterDepot(game) {
+  const center = Math.floor(game.CONFIG.cells / 2);
+  game.state.snake.body = game.state.snake.body.map((_, i) => ({ x: center - 1 - i, y: center }));
+  game.state.snake.direction = { x: 1, y: 0 };
+  game.state.snake.nextDirection = { x: 1, y: 0 };
+  game.step(0);
+}
+function carryTarget(game) {
+  const index = game.state.apples.findIndex(apple => apple.stageTarget);
+  assert.ok(index >= 0);
+  game.collectAppleAt(index, 0, { magnet: true });
+}
+enterDepot(challenge);
+assert.equal(challenge.state.stageRound.count, 0, "empty deposits are a normal move");
+const initialLength = challenge.state.snake.body.length;
+carryTarget(challenge);
+carryTarget(challenge);
+assert.equal(challenge.state.stageRound.carried, 2);
+assert.equal(challenge.state.stageRound.count, 0, "picking up a fruit does not deliver it");
+assert.equal(challenge.state.snake.body.length, initialLength + 2);
+enterDepot(challenge);
+assert.equal(challenge.state.stageRound.count, 2);
+assert.equal(challenge.state.stageRound.carried, 0);
+assert.equal(challenge.state.snake.body.length, initialLength);
+for (let i = 0; i < 4; i++) carryTarget(challenge);
+assert.equal(challenge.state.stageRound.carried, 4);
+assert.equal(challenge.state.phase, "playing", "the full goal only wins after delivery");
+assert.equal(challenge.state.apples.some(apple => apple.stageTarget), false);
+enterDepot(challenge);
 assert.equal(challenge.state.phase, "gameover");
+assert.equal(challenge.finishStageRound(true), false);
 assert.equal(challenge.state.players.p1.stageTwo.gold, 3);
 assert.equal(challenge.state.players.p1.stageTwo.energyApples, 2);
 assert.equal(challenge.state.pendingChest.candy, 42, "stage two leaves the old chest intact");
@@ -335,7 +362,48 @@ challenge.state.snake.body = [{ x: 35, y: 12 }, { x: 34, y: 12 }, { x: 33, y: 12
 challenge.state.apples = [{ x: 0, y: 12, type: "gold", stageTarget: true }];
 challenge.state.boardPowerups = [];
 challenge.step(0);
-assert.equal(challenge.state.stageRound.count, 1, "a wrapped landing collects the target");
+assert.equal(challenge.state.stageRound.carried, 1, "a wrapped landing collects the target");
+assert.equal(challenge.state.stageRound.count, 0);
+challenge.finishStageRound(false);
+assert.equal(challenge.newGame(), true);
+assert.equal(challenge.state.stageRound.carried, 0, "a new run does not retain the old load");
+
+const orchardSave = JSON.parse(stageHarness.storage.get("snake-players"));
+orchardSave.players.p1.stageTwo.maps.orchard.cleared = true;
+const orchard = createGameHarness(orchardSave).api;
+orchard.selectStage(2);
+orchard.chooseSnake("fire");
+assert.equal(orchard.newGame(), true);
+const depot = orchard.state.stageRound.depot;
+assert.ok([...orchard.state.apples, ...orchard.state.boardPowerups].every(item =>
+  item.x !== depot.x || item.y !== depot.y));
+assert.ok(orchard.state.apples.filter(item => item.stageTarget).every(item =>
+  Math.abs(item.x - depot.x) + Math.abs(item.y - depot.y) >= 8));
+for (let i = 0; i < 6; i++) carryTarget(orchard);
+assert.equal(orchard.state.phase, "playing");
+assert.equal(orchard.state.stageRound.count, 0);
+assert.equal(orchard.state.snake.body.length, 9);
+orchard.state.apples.push({ x: 0, y: 0, type: "normal" });
+orchard.collectAppleAt(orchard.state.apples.length - 1, 0, { magnet: true });
+assert.equal(orchard.state.snake.body.length, 10);
+orchard.state.apples.push({ x: 0, y: 0, type: "shrink" });
+orchard.collectAppleAt(orchard.state.apples.length - 1, 0, { magnet: true });
+assert.equal(orchard.state.snake.body.length, 9, "shrinking preserves all cargo");
+orchard.state.apples.push({ x: 0, y: 0, type: "gold" });
+orchard.collectAppleAt(orchard.state.apples.length - 1, 0, { magnet: true });
+assert.equal(orchard.state.stageRound.carried, 6, "ordinary gold does not count as cargo");
+assert.equal(orchard.state.snake.body.length, 10);
+orchard.state.snake.body = orchard.state.snake.body.map((_, i) => ({
+  x: i === 2 ? depot.x : depot.x - 1 - i, y: depot.y
+}));
+assert.equal(orchard.state.talent.firePassCharges, 1);
+orchard.state.apples = [];
+orchard.state.boardPowerups = [];
+orchard.step(0);
+assert.equal(orchard.state.phase, "gameover", "a legal fire pass can reach the depot");
+assert.equal(orchard.state.snake.body.length, 4, "delivery removes cargo but leaves ordinary growth");
+assert.equal(orchard.state.coins, 20);
+assert.equal(orchard.state.players.p1.stageTwo.gold, 0);
 
 for (const movingCatch of [false, true]) {
   const saved = JSON.parse(stageHarness.storage.get("snake-players"));

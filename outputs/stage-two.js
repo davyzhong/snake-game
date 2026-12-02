@@ -10,8 +10,9 @@ const StageTwo = (() => {
   const exchanges = { gold: 100, apple: 50 };
   const maps = {
     orchard: {
-      name: "丰收果园", price: 0, themeId: "orchard", time: 90_000, goal: 6, targets: 3,
-      objective: "90 秒内吃到 6 个目标金苹果", first: [3, 1, 30], repeat: 20
+      name: "丰收果园", price: 0, themeId: "orchard", time: 120_000, goal: 6, targets: 3,
+      depotMinDistance: 8,
+      objective: "120 秒内把 6 个目标金苹果交回中央货箱，搬得越多蛇身越长", first: [3, 1, 30], repeat: 20
     },
     stone: {
       name: "石墙迷宫", price: 3, themeId: "orchard", time: 120_000, goal: 3, targets: 0,
