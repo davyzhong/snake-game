@@ -1999,8 +1999,9 @@
       background-size: 400% 600%; background-repeat: no-repeat;
     }
     .message-card:has(#stageLobby:not([hidden])) .reward-preview { display: none; }
-    #stoneMazePreview { width: min(100%, 148px); height: auto; justify-self: center; border-radius: 8px; }
-    #stoneMazeLegend { color: #573517; font-size: 0.85em; }
+    #stoneMazePreview, #moonTrackPreview { width: min(100%, 148px); height: auto; justify-self: center; border-radius: 8px; }
+    #stoneMazePreview[hidden], #moonTrackPreview[hidden] { display: none; }
+    #stoneMazeLegend, #moonTrackLegend { color: #573517; font-size: 0.85em; }
   </style>
 </head>
 <body>
@@ -2133,7 +2134,7 @@
           <span class="board-corner board-corner-ne" aria-hidden="true"></span>
           <span class="board-corner board-corner-sw" aria-hidden="true"></span>
           <span class="board-corner board-corner-se" aria-hidden="true"></span>
-          <canvas id="board" width="1300" height="1300" aria-label="贪吃蛇游戏区域"></canvas>
+          <canvas id="board" width="1800" height="1800" aria-label="贪吃蛇游戏区域"></canvas>
           <div class="message" id="message">
             <div class="message-card">
               <nav id="stageMenu" hidden aria-label="关卡选择">
@@ -2144,8 +2145,10 @@
               <section id="stageLobby" hidden aria-label="第二关备战">
                 <label>地图 <select id="stageMap"><option value="orchard">丰收果园</option></select></label>
                 <span id="stageObjective"></span>
-                <canvas id="stoneMazePreview" width="260" height="260" hidden aria-label="石墙迷宫布局，蓝色外圈始终通行，三把钥匙和同号捷径门相连，右上角为出口"></canvas>
+                <canvas id="stoneMazePreview" width="360" height="360" hidden aria-label="石墙迷宫布局，蓝色外圈始终通行，三把钥匙和同号捷径门相连，右上角为出口"></canvas>
                 <span id="stoneMazeLegend" hidden>蓝色外圈始终通行 · 钥匙与同号门配对 · ◆ 出口</span>
+                <canvas id="moonTrackPreview" width="360" height="360" hidden aria-label="月夜双环轨道，中央上下两个岔口，目标苹果从左右两侧交替出现"></canvas>
+                <span id="moonTrackLegend" hidden>沿双环跟追，或穿过环内抄近路 · 箭头预告转向</span>
                 <span id="stageResources"></span>
                 <div class="stage-actions">
                   <button type="button" id="stageBuyMap" hidden>购买地图</button>
@@ -2313,8 +2316,8 @@
 
     /* ---- CONFIG：静态配置（不变量，便于后续阶段扩展） ---- */
     const CONFIG = {
-      cells: 26,
-      appleCount: 12,
+      cells: 36,
+      appleCount: 23,
       assetPaths: {
         rewardChests: "assets/reward-chests-transparent.png",
         powerupIcons: "assets/powerup-icons-transparent.png",
@@ -2953,6 +2956,14 @@
           StageTwo.mapObstacles("stone"), StageTwo.createStoneMaze());
         preview.dataset.ready = "true";
       }
+      const trackPreview = document.querySelector("#moonTrackPreview");
+      const showTrack = state.selectedMapId === "moon";
+      trackPreview.hidden = !showTrack;
+      document.querySelector("#moonTrackLegend").hidden = !showTrack;
+      if (showTrack && !trackPreview.dataset.ready) {
+        drawMoonTrack(trackPreview.getContext("2d"), trackPreview.width / CONFIG.cells, true);
+        trackPreview.dataset.ready = "true";
+      }
       const ownsMap = Boolean(profile.maps[state.selectedMapId]?.owned);
       const mapSelect = document.querySelector("#stageMap");
       if (mapSelect.value !== state.selectedMapId) mapSelect.value = state.selectedMapId;
@@ -3061,6 +3072,10 @@
     function replenishStageTargets() {
       const round = state.stageRound;
       if (!round || state.stage !== 2) return;
+      if (round.mapId === "moon") {
+        spawnMoonTarget(round);
+        return;
+      }
       const current = state.apples.filter(apple => apple.stageTarget).length;
       if (current >= round.map.targets) return;
       const candidates = reachableTargetCells();
@@ -3071,7 +3086,7 @@
       }
     }
 
-    function reachableTargetCells() {
+    function reachableTargetCells(allowMoonTrack = false) {
       const [head, ...body] = state.snake.body;
       const visited = new Set([...body, ...state.obstacles, head].map(cell => cell.y * CONFIG.cells + cell.x));
       const frontier = [head];
@@ -3084,7 +3099,7 @@
           if (!isInsideBoard(cell) || visited.has(key)) continue;
           visited.add(key);
           frontier.push(cell);
-          if (!isCellBlocked(cell.x, cell.y)) candidates.push(cell);
+          if (!isCellBlocked(cell.x, cell.y, allowMoonTrack)) candidates.push(cell);
         }
       }
       return candidates;
@@ -3108,18 +3123,31 @@
       renderThemeSwitcher();
     }
 
+    function spawnMoonTarget(round) {
+      if (state.apples.some(apple => apple.stageTarget)) return false;
+      const cell = StageTwo.chooseMoonSpawn(round.count % 2, reachableTargetCells(true));
+      round.targetMoveAt = getGameNow() + round.map.moveEvery;
+      if (!cell) return false;
+      state.apples.push(StageTwo.planMoonTarget({ ...cell, type: "gold", stageTarget: true }));
+      return true;
+    }
+
     function moveStageTarget() {
       const round = state.stageRound;
-      if (state.stage !== 2 || state.phase !== "playing" || !round?.map.moveEvery || getGameNow() < round.targetMoveAt) return false;
+      if (state.stage !== 2 || state.phase !== "playing" || round?.mapId !== "moon" ||
+          getGameNow() < round.targetMoveAt) return false;
+      const index = state.apples.findIndex(apple => apple.stageTarget);
+      if (index < 0) return spawnMoonTarget(round);
       round.targetMoveAt = getGameNow() + round.map.moveEvery;
-      const target = state.apples.find(apple => apple.stageTarget);
-      if (!target) return false;
-      const neighbors = Object.values(DIR_VECTORS)
-        .map(({ x, y }) => ({ x: target.x + x, y: target.y + y }))
-        .filter(cell => isInsideBoard(cell) && !isCellBlocked(cell.x, cell.y));
-      const next = chooseRandom(neighbors);
+      const target = state.apples[index];
+      const next = target.next;
       if (!next) return false;
-      Object.assign(target, next);
+      const [head, ...body] = state.snake.body;
+      if (next.x === head.x && next.y === head.y) {
+        return collectAppleAt(index, performance.now(), { growFromTail: true });
+      }
+      if (body.some(cell => cell.x === next.x && cell.y === next.y)) return false;
+      state.apples[index] = StageTwo.advanceMoonTarget(target);
       return true;
     }
 
@@ -3603,7 +3631,7 @@
       return CONFIG.boardPowerupTypes[0];
     }
 
-    function isCellBlocked(x, y) {
+    function isCellBlocked(x, y, allowMoonTrack = false) {
       const bySnake = state.snake.body.some(part => part.x === x && part.y === y);
       const byApple = state.apples.some(a => a.x === x && a.y === y);
       const byBoardPowerup = state.boardPowerups.some(item => item.x === x && item.y === y);
@@ -3613,7 +3641,8 @@
       const byBoss = state.boss && state.boss.x === x && state.boss.y === y;
       const maze = state.stageRound?.maze;
       return bySnake || byApple || byBoardPowerup || byObstacle || byGolden || byChest || byBoss ||
-        Boolean(maze && StageTwo.isMazeCellReserved(maze, { x, y }));
+        Boolean(maze && StageTwo.isMazeCellReserved(maze, { x, y })) ||
+        (!allowMoonTrack && state.stageRound?.mapId === "moon" && StageTwo.isMoonTrackCell({ x, y }));
     }
 
     function findFreeCell() {
@@ -3712,6 +3741,11 @@
       }
     }
 
+    function createCenteredSnake() {
+      const center = Math.floor(CONFIG.cells / 2);
+      return [0, 1, 2].map(offset => ({ x: center - offset, y: center }));
+    }
+
     function growSnakeFromTail() {
       const tail = state.snake.body[state.snake.body.length - 1];
       if (tail) state.snake.body.push({ x: tail.x, y: tail.y });
@@ -3746,7 +3780,7 @@
       if (["slow", "shrink"].includes(appleType.id) && state.selectedSnakeType.id === "rainbow") {
         awardSkillPoints({ bonusScore: skinBonus.rainbowScore || 15 });
       }
-      if (options.magnet) growSnakeFromTail();
+      if (options.magnet || options.growFromTail) growSnakeFromTail();
       applyAppleEffect(appleType, now);
       if (state.selectedSnakeType.id === "spark" && state.combo.count >= 3) {
         state.score += 4 * Math.min(3, Math.floor(state.combo.count / 3)) + (skinBonus.sparkBonus || 0);
@@ -3909,11 +3943,7 @@
     function useShieldSave() {
       if (state.powerups.shieldCharges <= 0) return false;
       state.powerups.shieldCharges -= 1;
-      state.snake.body = [
-        { x: 15, y: 15 },
-        { x: 14, y: 15 },
-        { x: 13, y: 15 }
-      ];
+      state.snake.body = createCenteredSnake();
       state.snake.direction = { x: 1, y: 0 };
       state.snake.nextDirection = { x: 1, y: 0 };
       state.effects.push({
@@ -4050,6 +4080,7 @@
       if (state.phase !== "playing" || state.recovering) return;
 
       moveStageTarget();
+      if (state.phase !== "playing") return;
       applyMagnetPull();
       if (state.phase !== "playing") return;
       moveGoldenRunner();
@@ -4157,11 +4188,7 @@
         showMessage("宝箱待领取", `先领取本局结束时获得的 ${state.pendingChest.candy} 糖豆。`, "领取宝箱");
         return false;
       }
-      state.snake.body = [
-        { x: 15, y: 15 },
-        { x: 14, y: 15 },
-        { x: 13, y: 15 }
-      ];
+      state.snake.body = createCenteredSnake();
       state.snake.direction = { x: 1, y: 0 };
       state.snake.nextDirection = { x: 1, y: 0 };
       state.apples = [];
@@ -4173,6 +4200,7 @@
       if (state.stage === 2) prepareStageRound();
       state.timing.tickMs = getRoundTickMs();
       state.timing.gameNow = 0;
+      state.timing.lastFrameAt = 0;
       state.timing.speedEffectUntil = 0;
       state.timing.accumulator = 0;
       state.timing.pauseStartedAt = 0;
@@ -4235,6 +4263,7 @@
     function resumeRound() {
       if (state.phase !== "paused" || state.chestChoices) return false;
       state.timing.pauseStartedAt = 0;
+      state.timing.lastFrameAt = 0;
       setPhase("playing");
       return true;
     }
@@ -4285,6 +4314,7 @@
         drawBackground();
         drawStageObstacles();
       }
+      if (state.stageRound?.mapId === "moon") drawMoonTrack(els.ctx, CELL_SIZE);
       state.apples.forEach(drawTargetHint);
       state.boardPowerups.forEach(drawBoardPowerupHint);
       state.apples.forEach(drawApple);
@@ -4296,6 +4326,57 @@
       drawSnakeBody();
       drawPendingMazeGates();
       drawEffects();
+      if (state.stageRound?.mapId === "moon") drawMoonForecast();
+    }
+
+    function drawMoonTrack(ctx, size, preview = false) {
+      const { left, middle, right, top, bottom, starts } = StageTwo.moonTrack;
+      ctx.save();
+      if (preview) {
+        ctx.fillStyle = "#121c40";
+        ctx.fillRect(0, 0, size * CONFIG.cells, size * CONFIG.cells);
+      }
+      ctx.strokeStyle = "#101933";
+      ctx.lineWidth = size * 0.64;
+      ctx.strokeRect((left + 0.5) * size, (top + 0.5) * size, (right - left) * size, (bottom - top) * size);
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillRect((middle + 0.18) * size, (top + 0.5) * size, size * 0.64, (bottom - top) * size);
+      ctx.strokeStyle = "#b9cbff";
+      ctx.lineWidth = size * 0.16;
+      ctx.strokeRect((left + 0.5) * size, (top + 0.5) * size, (right - left) * size, (bottom - top) * size);
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillRect((middle + 0.42) * size, (top + 0.5) * size, size * 0.16, (bottom - top) * size);
+      ctx.fillStyle = "#b9f7ff";
+      for (const y of [top, bottom]) ctx.fillRect((middle + 0.2) * size, (y + 0.2) * size, size * 0.6, size * 0.6);
+      if (preview) {
+        ctx.fillStyle = "#ffd668";
+        for (const { x, y } of starts) ctx.fillRect((x + 0.16) * size, (y + 0.16) * size, size * 0.68, size * 0.68);
+      }
+      ctx.restore();
+    }
+
+    function drawMoonForecast() {
+      const target = state.apples.find(apple => apple.stageTarget);
+      if (!target?.forecast) return;
+      const { at, exit } = target.forecast;
+      const { cx, cy } = cellCenter(at);
+      const dx = exit.x - at.x;
+      const dy = exit.y - at.y;
+      const { ctx } = els;
+      ctx.save();
+      ctx.translate(cx + dx * CELL_SIZE * 0.72, cy + dy * CELL_SIZE * 0.72);
+      ctx.rotate(Math.atan2(dy, dx));
+      ctx.beginPath();
+      ctx.moveTo(CELL_SIZE * 0.36, 0);
+      ctx.lineTo(-CELL_SIZE * 0.24, -CELL_SIZE * 0.31);
+      ctx.lineTo(-CELL_SIZE * 0.24, CELL_SIZE * 0.31);
+      ctx.closePath();
+      ctx.lineWidth = CELL_SIZE * 0.1;
+      ctx.strokeStyle = "#151729";
+      ctx.stroke();
+      ctx.fillStyle = "#ffdb72";
+      ctx.fill();
+      ctx.restore();
     }
 
     function drawPendingMazeGates() {
@@ -4337,10 +4418,13 @@
       ctx.fillStyle = "#302923";
       ctx.fillRect(0, 0, board, board);
       ctx.fillStyle = "#233f49";
-      ctx.fillRect(0, 0, board, 3 * size);
-      ctx.fillRect(0, 23 * size, board, 3 * size);
-      ctx.fillRect(0, 3 * size, 2 * size, 20 * size);
-      ctx.fillRect(24 * size, 3 * size, 2 * size, 20 * size);
+      const { start, end, edgeWidth } = StageTwo.stoneMaze.walls;
+      const bottom = (end + 1) * size;
+      const side = edgeWidth * size;
+      ctx.fillRect(0, 0, board, start * size);
+      ctx.fillRect(0, bottom, board, board - bottom);
+      ctx.fillRect(0, start * size, side, bottom - start * size);
+      ctx.fillRect(board - side, start * size, side, bottom - start * size);
       for (const [index, wall] of walls.entries()) {
         tile(wall, index % 2 ? "#796554" : "#91755e", 0.035);
       }
@@ -6021,11 +6105,7 @@
       loadGameImages();
       loadStorage();
       // 初始演示蛇身（与原版菜单页一致）
-      state.snake.body = [
-        { x: 15, y: 15 },
-        { x: 14, y: 15 },
-        { x: 13, y: 15 }
-      ];
+      state.snake.body = createCenteredSnake();
       // 初始演示苹果（与原版菜单页一致）
       state.apples = [
         { x: 24, y: 5, type: "normal" },
@@ -6039,7 +6119,18 @@
         { x: 23, y: 21, type: "normal" },
         { x: 3, y: 23, type: "shrink" },
         { x: 22, y: 10, type: "normal" },
-        { x: 9, y: 18, type: "gold" }
+        { x: 9, y: 18, type: "gold" },
+        { x: 31, y: 6, type: "gold" },
+        { x: 33, y: 17, type: "normal" },
+        { x: 29, y: 26, type: "slow" },
+        { x: 33, y: 32, type: "shrink" },
+        { x: 22, y: 30, type: "normal" },
+        { x: 15, y: 30, type: "gold" },
+        { x: 7, y: 31, type: "normal" },
+        { x: 3, y: 28, type: "slow" },
+        { x: 28, y: 15, type: "normal" },
+        { x: 34, y: 24, type: "shrink" },
+        { x: 31, y: 35, type: "normal" }
       ];
       state.timing.tickMs = state.selectedSnakeType.tickMs;
       els.snakeOptionButtons.forEach(button => {
@@ -6089,6 +6180,9 @@
         moveStageTarget,
         replenishStageTargets,
         stoneMazeLayout: StageTwo.stoneMaze,
+        moonTrackLayout: StageTwo.moonTrack,
+        planMoonTarget: StageTwo.planMoonTarget,
+        resumeRound,
         isStoneCell,
         updateStageSkin,
         getEffectiveAppleMultiplier,

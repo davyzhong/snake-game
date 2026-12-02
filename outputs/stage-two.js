@@ -37,11 +37,71 @@ const StageTwo = (() => {
   const skillCosts = { 2: { candy: 200, gold: 2 }, 3: { candy: 400, gold: 4 } };
 
   const stoneMaze = {
-    spawn: [{ x: 4, y: 13 }, { x: 3, y: 13 }, { x: 2, y: 13 }],
-    gates: [{ x: 7, y: 7 }, { x: 7, y: 11 }, { x: 13, y: 15 }, { x: 19, y: 19 }],
-    keys: [{ x: 10, y: 8 }, { x: 16, y: 16 }, { x: 22, y: 19 }],
-    exit: { x: 23, y: 6 }
+    spawn: [{ x: 6, y: 18 }, { x: 5, y: 18 }, { x: 4, y: 18 }],
+    walls: { columns: [10, 18, 27], start: 4, end: 31, edgeWidth: 3 },
+    gates: [{ x: 10, y: 10 }, { x: 10, y: 15 }, { x: 18, y: 21 }, { x: 27, y: 27 }],
+    keys: [{ x: 14, y: 11 }, { x: 22, y: 22 }, { x: 31, y: 27 }],
+    exit: { x: 32, y: 8 }
   };
+
+  const moonTrack = {
+    left: 4, middle: 17, right: 31, top: 7, bottom: 28,
+    starts: [{ x: 4, y: 17 }, { x: 31, y: 18 }]
+  };
+  const moonCells = [];
+  for (let x = moonTrack.left; x <= moonTrack.right; x++) {
+    moonCells.push({ x, y: moonTrack.top }, { x, y: moonTrack.bottom });
+  }
+  for (let y = moonTrack.top + 1; y < moonTrack.bottom; y++) {
+    for (const x of [moonTrack.left, moonTrack.middle, moonTrack.right]) moonCells.push({ x, y });
+  }
+  moonTrack.cells = moonCells;
+  const moonCellKeys = new Set(moonCells.map(({ x, y }) => `${x},${y}`));
+
+  function isMoonTrackCell({ x, y }) {
+    return moonCellKeys.has(`${x},${y}`);
+  }
+
+  function moonNeighbors({ x, y }) {
+    return [{ x: x - 1, y }, { x: x + 1, y }, { x, y: y - 1 }, { x, y: y + 1 }].filter(isMoonTrackCell);
+  }
+
+  function moonNext(cell, previous, random) {
+    const options = moonNeighbors(cell).filter(next => !previous || !sameCell(next, previous));
+    if (options.length <= 1) return options[0] || null;
+    return options[Math.floor(random() * options.length)];
+  }
+
+  function planMoonTarget(target, random = Math.random) {
+    if (target.forecast && sameCell(target, target.forecast.at)) {
+      return { ...target, next: target.forecast.exit };
+    }
+    const next = moonNext(target, target.previous, random);
+    const forecast = next && moonNeighbors(next).length === 3
+      ? { at: next, exit: moonNext(next, target, random) }
+      : null;
+    return { ...target, next, forecast };
+  }
+
+  function advanceMoonTarget(target, random = Math.random) {
+    if (!target.next) return target;
+    return planMoonTarget({ ...target, ...target.next, previous: { x: target.x, y: target.y } }, random);
+  }
+
+  function chooseMoonSpawn(side, available) {
+    const start = moonTrack.starts[side];
+    let nearest = null;
+    let distance = Infinity;
+    for (const cell of available) {
+      if (!isMoonTrackCell(cell) || (side === 0 ? cell.x >= moonTrack.middle : cell.x <= moonTrack.middle)) continue;
+      const gap = Math.abs(cell.x - start.x) + Math.abs(cell.y - start.y);
+      if (gap < distance) {
+        distance = gap;
+        nearest = cell;
+      }
+    }
+    return nearest;
+  }
 
   function sameCell(a, b) {
     return a.x === b.x && a.y === b.y;
@@ -49,7 +109,8 @@ const StageTwo = (() => {
 
   function mapObstacles(mapId) {
     if (mapId !== "stone") return [];
-    return [7, 13, 19].flatMap(x => Array.from({ length: 20 }, (_, row) => ({ x, y: row + 3 })))
+    const { columns, start, end } = stoneMaze.walls;
+    return columns.flatMap(x => Array.from({ length: end - start + 1 }, (_, row) => ({ x, y: row + start })))
       .filter(cell => !stoneMaze.gates.some(gate => sameCell(cell, gate)));
   }
 
@@ -273,6 +334,7 @@ const StageTwo = (() => {
   return {
     unlockCost, unlockLevel, unlockCount, energyCost, maps, createProfile, normalizeProfile,
     countQualified, unlock, readEnergy, spendEnergy, feed, exchange, completeChallenge, claimAllSnakes,
+    moonTrack, isMoonTrackCell, moonNeighbors, planMoonTarget, advanceMoonTarget, chooseMoonSpawn,
     mapObstacles, stoneMaze, createStoneMaze, visitStoneMaze, closeEmptyMazeGates, isMazeGateClosed, isMazeCellReserved, buyMap, skills, skillCosts, upgradeSkill, skinsForSnake, buySkin, equipSkin, equippedSkin
   };
 })();

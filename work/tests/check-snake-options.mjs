@@ -38,8 +38,8 @@ assert.match(html, /--ref-height:\s*945px;/, "desktop UI should use the demo ref
 assert.match(html, /--hud-height:\s*92px;/, "desktop UI should reserve the demo HUD height");
 assert.match(html, /--side-rail-width:\s*264px;/, "desktop UI should reserve the demo side rail width");
 assert.match(html, /--bottom-rail-height:\s*150px;/, "desktop UI should reserve the demo bottom rail height");
-assert.match(html, /cells: 26,/, "game should use a larger-cell 26 by 26 desktop arena");
-assert.match(html, /appleCount: 12,/, "arena should keep many foods visible");
+assert.match(html, /cells: 36,/, "game should use a larger-cell 36 by 36 desktop arena");
+assert.match(html, /appleCount: 23,/, "arena should keep many foods visible");
 assert.match(html, /snakeTypes: \[/, "game should define selectable snake types");
 assert.match(html, /appleTypes: \[/, "game should define multiple food/apple types");
 assert.match(html, /themes: \[/, "game should define selectable themes");
@@ -282,7 +282,7 @@ assert.match(html, /const \{ cx, cy \} = cellCenter\(apple\);/, "food should use
 const cells = Number(html.match(/cells: (\d+),/)?.[1]);
 const scaleBlock = html.match(/visualScale: \{([\s\S]*?)\n      \}/)?.[1] || "";
 const scale = Object.fromEntries([...scaleBlock.matchAll(/(\w+): ([0-9.]+)/g)].map(([, key, value]) => [key, Number(value)]));
-assert.equal(1300 % cells, 0, "canvas pixel size should divide evenly by the larger-cell grid count");
+assert.equal(Number(html.match(/<canvas id="board" width="(\d+)"/)?.[1]) / cells, 50, "canvas pixel size should divide evenly by the larger-cell grid count");
 assert.ok(scale.treatRadius * 1.12 <= 0.5, "food body should visually stay inside one grid cell");
 assert.ok(scale.treatRadius * (scale.sparkleScale + 0.16) <= 0.5, "food sparkle should not drift into a neighboring grid cell");
 assert.ok(scale.snakeRadius * scale.headScale * 1.1 <= 0.5, "snake head details should stay visually tied to the current grid cell");

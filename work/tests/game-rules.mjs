@@ -45,12 +45,14 @@ function createGameHarness(savedPlayers, random = Math.random) {
     button.dataset.dir = dir;
     return button;
   });
-  get("#stoneMazePreview").getContext = () => ({
-    save() {}, restore() {}, fillRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}
+  const previewContext = () => ({
+    save() {}, restore() {}, fillRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}, strokeRect() {}
   });
+  get("#stoneMazePreview").getContext = previewContext;
+  get("#moonTrackPreview").getContext = previewContext;
   const canvas = get("#board");
-  canvas.width = 1300;
-  canvas.height = 1300;
+  canvas.width = 1800;
+  canvas.height = 1800;
   canvas.getContext = () => ({});
 
   let clock = 0;
@@ -233,18 +235,18 @@ assert.equal(challenge.selectStageMap("stone"), true);
 assert.equal(challenge.newGame(), false, "unowned maps cannot start");
 assert.equal(challenge.updateStageLobby("map", "stone"), true);
 assert.equal(challenge.newGame(), true);
-assert.ok(challenge.state.obstacles.some(cell => cell.x === 19 && cell.y === 15));
-assert.equal(challenge.state.snake.body[0].x, 4);
+assert.ok(challenge.state.obstacles.some(cell => cell.x === 27 && cell.y === 15));
+assert.equal(challenge.state.snake.body[0].x, 6);
 assert.equal(challenge.state.apples.some(apple => apple.stageTarget), false);
 assert.equal(challenge.state.stageRound.maze.openGate, 0);
 assert.equal(challenge.activateStageSkill("magnet"), true);
 assert.equal(challenge.activateStageSkill("shield"), true);
 assert.equal(challenge.activateStageSkill("magnet"), false);
-challenge.state.snake.body = [{ x: 18, y: 15 }, { x: 17, y: 15 }, { x: 16, y: 15 }];
+challenge.state.snake.body = [{ x: 26, y: 15 }, { x: 25, y: 15 }, { x: 24, y: 15 }];
 challenge.state.snake.direction = { x: 1, y: 0 };
 challenge.state.snake.nextDirection = { x: 1, y: 0 };
 challenge.step(0);
-assert.equal(challenge.state.snake.body[0].x, 18, "a shield does not move the snake through stone");
+assert.equal(challenge.state.snake.body[0].x, 26, "a shield does not move the snake through stone");
 assert.equal(challenge.state.recovering, true);
 assert.equal(challenge.state.stageRound.shieldUntil, 0);
 challenge.setDirection("up");
@@ -254,31 +256,94 @@ assert.equal(challenge.selectStageMap("moon"), true);
 assert.equal(challenge.updateStageLobby("map", "moon"), true);
 assert.equal(challenge.newGame(), true);
 challenge.state.selectedSnakeType = challenge.CONFIG.snakeTypes.find(type => type.id === "sprout");
+const target = () => challenge.state.apples.find(apple => apple.stageTarget);
+assert.equal(target().x, challenge.moonTrackLayout.left, "the first target starts at the left");
 challenge.state.snake.body = [{ x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }];
-challenge.state.apples = [{ x: 11, y: 10, type: "gold", stageTarget: true }];
+challenge.state.apples = [challenge.planMoonTarget({ x: 16, y: 7, previous: { x: 15, y: 7 }, type: "gold", stageTarget: true }, () => 0)];
 challenge.state.boardPowerups = [];
+const forecast = target().forecast;
 assert.equal(challenge.moveStageTarget(), false);
 challenge.advanceGameClock(2000);
 assert.equal(challenge.moveStageTarget(), true);
-assert.notEqual(challenge.state.apples[0].x + "," + challenge.state.apples[0].y, "11,10");
-challenge.state.apples[0] = { x: 11, y: 10, type: "gold", stageTarget: true };
+assert.equal(target().x, 17);
+assert.equal(target().forecast, forecast, "the forecast is still locked upon arrival at the junction");
+challenge.state.snake.body = [{ x: 10, y: 10 }, target().next, { x: 8, y: 10 }];
+challenge.advanceGameClock(2000);
+assert.equal(challenge.moveStageTarget(), false);
+assert.equal(target().forecast, forecast, "a body obstruction does not change a locked turn");
+challenge.state.phase = "paused";
+challenge.state.timing.lastFrameAt = 500;
+challenge.advanceGameClock(10_000);
+assert.equal(challenge.getGameNow(), 4000);
+assert.equal(challenge.resumeRound(), true);
+assert.equal(challenge.state.timing.lastFrameAt, 0);
+challenge.state.snake.body = [target().next, { x: 10, y: 10 }, { x: 8, y: 10 }];
+challenge.advanceGameClock(2000);
+assert.equal(challenge.moveStageTarget(), true);
+assert.equal(challenge.state.stageRound.count, 1, "the apple can move onto the head");
+assert.equal(challenge.state.snake.body.length, 4);
+assert.ok(challenge.state.score > 0);
+assert.equal(target().x, challenge.moonTrackLayout.right, "the second target starts at the right");
+assert.equal(challenge.state.stageRound.targetMoveAt, 8000, "rebirth gets a fresh two-second interval");
+const movingTarget = target();
+challenge.state.apples = [movingTarget];
+challenge.state.snake.body = [{ x: movingTarget.x - 1, y: movingTarget.y },
+  { x: movingTarget.x - 2, y: movingTarget.y }, { x: movingTarget.x - 3, y: movingTarget.y }];
 assert.equal(challenge.activateStageSkill("magnet"), true);
 challenge.applyMagnetPull();
-assert.equal(challenge.state.stageRound.count, 0, "moving targets are caught by the head, not a magnet");
+assert.equal(challenge.state.stageRound.count, 1, "moving targets are caught by the head, not a magnet");
+const priorScore = challenge.state.score;
 challenge.step(0);
-assert.equal(challenge.state.stageRound.count, 1);
-challenge.state.selectedSnakeType = challenge.CONFIG.snakeTypes.find(type => type.id === "ocean");
-challenge.state.talent.oceanWrapCharges = 1;
-challenge.state.snake.body = [{ x: 25, y: 12 }, { x: 24, y: 12 }, { x: 23, y: 12 }];
-challenge.state.apples = [{ x: 0, y: 12, type: "gold", stageTarget: true }];
-challenge.state.boardPowerups = [];
-challenge.step(0);
-assert.equal(challenge.state.stageRound.count, 2, "a wrapped landing collects the target");
+assert.equal(challenge.state.stageRound.count, 2);
+assert.equal(challenge.state.snake.body.length, 4);
+assert.ok(challenge.state.score > priorScore);
+
 challenge.state.snake.body = [{ x: 1, y: 1 }, { x: 1, y: 2 }];
 challenge.state.obstacles = [{ x: 2, y: 1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: 2 }];
 challenge.state.apples = [];
 challenge.replenishStageTargets();
 assert.equal(challenge.state.apples.length, 0, "targets do not spawn beyond a sealed opening");
+challenge.state.obstacles = [];
+challenge.advanceGameClock(2000);
+assert.equal(challenge.moveStageTarget(), true, "a pending spawn retries when the route is available");
+assert.equal(target().x, challenge.moonTrackLayout.left, "failed spawns do not advance the side");
+challenge.finishStageRound(false);
+challenge.selectStageMap("orchard");
+challenge.chooseSnake("ocean");
+assert.equal(challenge.newGame(), true);
+challenge.state.snake.body = [{ x: 35, y: 12 }, { x: 34, y: 12 }, { x: 33, y: 12 }];
+challenge.state.apples = [{ x: 0, y: 12, type: "gold", stageTarget: true }];
+challenge.state.boardPowerups = [];
+challenge.step(0);
+assert.equal(challenge.state.stageRound.count, 1, "a wrapped landing collects the target");
+
+for (const movingCatch of [false, true]) {
+  const saved = JSON.parse(stageHarness.storage.get("snake-players"));
+  saved.players.p1.stageTwo.maps.moon = { owned: true, cleared: movingCatch };
+  const moonGame = createGameHarness(saved).api;
+  moonGame.selectStage(2);
+  moonGame.selectStageMap("moon");
+  assert.equal(moonGame.newGame(), true);
+  moonGame.state.stageRound.count = 3;
+  const apple = moonGame.state.apples.find(item => item.stageTarget);
+  const catchCell = movingCatch ? apple.next : apple;
+  const x = catchCell.x - Number(!movingCatch);
+  moonGame.state.snake.body = [{ x, y: catchCell.y }, { x: x - 1, y: catchCell.y }, { x: x - 2, y: catchCell.y }];
+  moonGame.state.apples = [apple];
+  moonGame.state.boardPowerups = [];
+  if (movingCatch) {
+    moonGame.advanceGameClock(2000);
+    moonGame.moveStageTarget();
+  } else moonGame.step(0);
+  assert.equal(moonGame.state.phase, "gameover");
+  assert.equal(moonGame.state.stageRound.count, 4);
+  assert.equal(moonGame.state.snake.body.length, 4);
+  assert.ok(moonGame.state.score > 0);
+  assert.equal(moonGame.state.players.p1.stageTwo.gold, movingCatch ? 0 : 5);
+  assert.equal(moonGame.state.coins, movingCatch ? 40 : 60);
+  assert.equal(moonGame.finishStageRound(true), false);
+  assert.equal(moonGame.state.roundHistory.length, 1);
+}
 
 const skins = createGameHarness(JSON.parse(stageHarness.storage.get("snake-players"))).api;
 skins.state.players.p1.stageTwo.gold = 10;
@@ -319,10 +384,10 @@ const eat = (game, type) => {
 };
 const steady = equipTalent("sprout");
 assert.equal(steady.state.talent.safeTurnCharges, 2);
-steady.state.snake.body = [{ x: 25, y: 10 }, { x: 24, y: 10 }, { x: 23, y: 10 }];
+steady.state.snake.body = [{ x: 35, y: 10 }, { x: 34, y: 10 }, { x: 33, y: 10 }];
 steady.step(0);
 assert.equal(steady.state.talent.safeTurnCharges, 1);
-assert.equal(steady.state.snake.body[0].x, 25);
+assert.equal(steady.state.snake.body[0].x, 35);
 assert.equal(steady.state.recovering, true);
 const fiery = equipTalent("fire");
 eat(fiery, "gold");
@@ -389,7 +454,7 @@ function routeTo(game, target, blocked, allowShortcut) {
     if (matches(body[0], target)) return moves;
     for (const [direction, [x, y]] of Object.entries(directions)) {
       const head = { x: body[0].x + x, y: body[0].y + y };
-      if (head.x < 0 || head.y < 0 || head.x >= 26 || head.y >= 26 || game.isStoneCell(head) ||
+      if (head.x < 0 || head.y < 0 || head.x >= game.CONFIG.cells || head.y >= game.CONFIG.cells || game.isStoneCell(head) ||
           blocked.some(cell => matches(cell, head)) || body.some(cell => matches(cell, head)) ||
           (!allowShortcut && game.stoneMazeLayout.gates.some(cell => matches(cell, head)))) continue;
       const next = [head, ...body.slice(0, -1)];
@@ -456,11 +521,11 @@ const switchedMaze = mazeEdge.state.stageRound.maze;
 const exits = mazeEdge.stoneMazeLayout.exit;
 mazeEdge.state.apples = [];
 mazeEdge.state.boardPowerups = [];
-mazeEdge.state.snake.body = [{ x: 22, y: 6 }, { x: 22, y: 7 }, { x: 21, y: 7 }];
+mazeEdge.state.snake.body = [{ x: exits.x - 1, y: exits.y }, { x: exits.x - 1, y: exits.y + 1 }, { x: exits.x - 2, y: exits.y + 1 }];
 mazeEdge.step(0);
 assert.equal(mazeEdge.state.phase, "playing", "a locked exit is a normal passable tile");
 for (const id of [0, 1, 2]) switchedMaze.collected.add(id);
-mazeEdge.state.snake.body = [{ x: 22, y: 6 }, { x: 22, y: 7 }, exits, mazeEdge.stoneMazeLayout.gates[0]];
+mazeEdge.state.snake.body = [{ x: exits.x - 1, y: exits.y }, { x: exits.x - 1, y: exits.y + 1 }, exits, mazeEdge.stoneMazeLayout.gates[0]];
 switchedMaze.openGate = 3;
 switchedMaze.pending.add(0);
 mazeEdge.state.talent.firePassCharges = 1;
@@ -473,8 +538,8 @@ assert.equal(mazeEdge.state.stageRound.maze.openGate, 0);
 const magnetMaze = mazeEdge.state.stageRound.maze;
 magnetMaze.openGate = 1;
 magnetMaze.pending.add(0);
-mazeEdge.state.snake.body = [{ x: 6, y: 6 }, { x: 6, y: 7 }, { x: 6, y: 8 }, mazeEdge.stoneMazeLayout.gates[0]];
-mazeEdge.state.apples = [{ x: 5, y: 6, type: "shrink" }];
+mazeEdge.state.snake.body = [{ x: 9, y: 9 }, { x: 9, y: 10 }, { x: 9, y: 11 }, mazeEdge.stoneMazeLayout.gates[0]];
+mazeEdge.state.apples = [{ x: 8, y: 9, type: "shrink" }];
 mazeEdge.state.boardPowerups = [];
 mazeEdge.activateStageSkill("magnet");
 mazeEdge.activateStageSkill("shield");

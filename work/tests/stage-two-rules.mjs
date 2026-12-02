@@ -53,19 +53,19 @@ const moon = rules.buyMap(stoneClear.profile, "moon");
 assert.equal(moon.maps.moon.owned, true);
 const walls = rules.mapObstacles("stone");
 const excluded = new Set(walls.map(({ x, y }) => `${x},${y}`));
-const starting = [[4, 13]];
+const starting = [[6, 18]];
 const found = new Set(starting.map(cell => cell.join(",")));
 for (let index = 0; index < starting.length; index++) {
   const [x, y] = starting[index];
   for (const cell of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
     const key = cell.join(",");
-    if (cell.some(n => n < 0 || n >= 26) || excluded.has(key) || found.has(key)) continue;
+    if (cell.some(n => n < 0 || n >= 36) || excluded.has(key) || found.has(key)) continue;
     found.add(key);
     starting.push(cell);
   }
 }
-assert.equal(found.size + walls.length, 26 * 26, "every open cell is connected to the spawn");
-assert.ok(!excluded.has("13,15") && !excluded.has("14,15"));
+assert.equal(found.size + walls.length, 36 * 36, "every open cell is connected to the spawn");
+assert.ok(!excluded.has("5,18") && !excluded.has("4,18"));
 assert.equal(rules.upgradeSkill(moon, "magnet", "candy", 199), null);
 const upgrade = rules.upgradeSkill(moon, "magnet", "candy", 225);
 assert.equal(upgrade.candy, 25);
@@ -121,5 +121,31 @@ assert.equal(rules.isMazeCellReserved(maze, layout.keys[0]), false);
 assert.equal(rules.isMazeCellReserved(maze, layout.keys[2]), true);
 assert.equal(rules.visitStoneMaze(maze, layout.keys[2], []), false);
 assert.equal(rules.visitStoneMaze(maze, layout.exit, []), true);
+
+const moonTrack = rules.moonTrack;
+const degrees = moonTrack.cells.filter(cell => rules.moonNeighbors(cell).length === 3);
+assert.equal(degrees.length, 2);
+assert.equal(moonTrack.cells.length, 116);
+assert.deepEqual(degrees.map(cell => [cell.x, cell.y]).join(";"), "17,7;17,28");
+for (const y of [moonTrack.top, moonTrack.bottom]) {
+  const exits = new Set();
+  for (const choose of [() => 0, () => 0.99]) {
+    const apple = rules.planMoonTarget({ x: 16, y, previous: { x: 15, y } }, choose);
+    assert.deepEqual([apple.forecast.at.x, apple.forecast.at.y], [17, y]);
+    exits.add(`${apple.forecast.exit.x},${apple.forecast.exit.y}`);
+    const approach = rules.advanceMoonTarget(apple, () => { throw Error("a locked turn cannot reroll"); });
+    assert.equal(approach.next.x, apple.forecast.exit.x);
+    assert.equal(approach.next.y, apple.forecast.exit.y);
+    assert.equal(approach.forecast, apple.forecast);
+    const departed = rules.advanceMoonTarget(approach, choose);
+    assert.equal(departed.x, apple.forecast.exit.x);
+    assert.equal(departed.y, apple.forecast.exit.y);
+    assert.equal(departed.forecast, null);
+  }
+  assert.equal(exits.size, 2, "both branches can be chosen at each junction");
+}
+const available = moonTrack.cells.filter(cell => cell.x > 17);
+assert.equal(rules.chooseMoonSpawn(0, available), null);
+assert.equal(rules.chooseMoonSpawn(1, available).x, 31);
 
 console.log("second stage rule checks passed");
