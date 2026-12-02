@@ -2,8 +2,9 @@
 
 const StageTwo = (() => {
   const unlockCost = 100;
-  const unlockLevel = 15;
-  const unlockCount = 3;
+  const unlockLevel = 8;
+  const unlockCount = 1;
+  const milestoneLevel = 15;
   const energyCost = 20;
   const energyInterval = 90_000;
   const exchanges = { gold: 100, apple: 50 };
@@ -253,8 +254,8 @@ const StageTwo = (() => {
     };
   }
 
-  function countQualified(snakeTypes, progress, getLevel) {
-    return snakeTypes.filter(({ id }) => getLevel(Number(progress[id] || 0)) >= unlockLevel).length;
+  function countQualified(snakeTypes, progress, getLevel, minimumLevel) {
+    return snakeTypes.filter(({ id }) => getLevel(Number(progress[id] || 0)) >= minimumLevel).length;
   }
 
   function unlock(profile, snakeTypes, qualified, candy, now) {
@@ -332,7 +333,7 @@ const StageTwo = (() => {
   }
 
   return {
-    unlockCost, unlockLevel, unlockCount, energyCost, maps, createProfile, normalizeProfile,
+    unlockCost, unlockLevel, unlockCount, milestoneLevel, energyCost, maps, createProfile, normalizeProfile,
     countQualified, unlock, readEnergy, spendEnergy, feed, exchange, completeChallenge, claimAllSnakes,
     moonTrack, isMoonTrackCell, moonNeighbors, planMoonTarget, advanceMoonTarget, chooseMoonSpawn,
     mapObstacles, stoneMaze, createStoneMaze, visitStoneMaze, closeEmptyMazeGates, isMazeGateClosed, isMazeCellReserved, buyMap, skills, skillCosts, upgradeSkill, skinsForSnake, buySkin, equipSkin, equippedSkin

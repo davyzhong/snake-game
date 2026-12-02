@@ -2793,8 +2793,8 @@
       return state.players[state.activePlayerId].stageTwo;
     }
 
-    function getQualifiedSnakeCount() {
-      return StageTwo.countQualified(CONFIG.snakeTypes, state.progress, getSnakeLevel);
+    function getQualifiedSnakeCount(level = StageTwo.unlockLevel) {
+      return StageTwo.countQualified(CONFIG.snakeTypes, state.progress, getSnakeLevel, level);
     }
 
     function writeStageProfile(nextProfile, candy = state.coins, fields = {}) {
@@ -2881,7 +2881,7 @@
       button.setAttribute("aria-pressed", String(state.stage === 2));
       document.querySelector("#stageOneButton").setAttribute("aria-pressed", String(state.stage === 1));
       const unlockStatus = document.querySelector("#stageUnlockStatus");
-      const statusText = unlocked ? "" : `15 级小蛇 ${qualified}/${StageTwo.unlockCount}`;
+      const statusText = unlocked ? "" : `任意 ${StageTwo.unlockCount} 条小蛇达到 ${StageTwo.unlockLevel} 级（已达标 ${qualified} 条）`;
       if (unlockStatus.textContent !== statusText) unlockStatus.textContent = statusText;
     }
 
@@ -2979,7 +2979,7 @@
       document.querySelector("#stageFeed").disabled = !profile.energyApples || energy === 100;
       const milestone = document.querySelector("#stageMilestone");
       milestone.hidden = Boolean(profile.tasks.claimed.allSnakes);
-      milestone.disabled = getQualifiedSnakeCount() < CONFIG.snakeTypes.length;
+      milestone.disabled = getQualifiedSnakeCount(StageTwo.milestoneLevel) < CONFIG.snakeTypes.length;
       els.startButton.disabled = !ownsMap || energy < StageTwo.energyCost;
       renderStageUpgradeButtons(profile);
     }
@@ -3062,7 +3062,7 @@
         updated = result?.profile;
         if (result) candy = result.candy;
       } else if (action === "milestone") {
-        updated = StageTwo.claimAllSnakes(profile, getQualifiedSnakeCount(), CONFIG.snakeTypes.length);
+        updated = StageTwo.claimAllSnakes(profile, getQualifiedSnakeCount(StageTwo.milestoneLevel), CONFIG.snakeTypes.length);
       }
       if (!updated || !writeStageProfile(updated, candy)) return false;
       syncHud();
